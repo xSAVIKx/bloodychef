@@ -4,13 +4,9 @@ import { SiteFooter } from "../components/SiteFooter";
 import { SiteHeader } from "../components/SiteHeader";
 import { OP_CATEGORIES, OPS_CATALOG } from "../lib/opsCatalog";
 import { pageUrl } from "../lib/paths";
-import { encodeRecipeHash, nextStepUid } from "../lib/storage";
 
 function tryOpHref(opId: string): string {
-  const hash = encodeRecipeHash([
-    { uid: nextStepUid(), op: opId, enabled: true, breakpoint: false, args: [] },
-  ]);
-  return `${pageUrl("app/")}${hash}`;
+  return `${pageUrl("app/")}#demo=${encodeURIComponent(opId)}`;
 }
 
 export function DocsPage() {

@@ -58,7 +58,12 @@ export function InputPane(props: InputPaneProps) {
             onChange={handleFileChange}
             aria-label="Upload input file"
           />
-          <button type="button" class="btn btn-sm" onClick={props.onLoadSample}>
+          <button
+            type="button"
+            class="btn btn-sm"
+            onClick={props.onLoadSample}
+            title="Load sample input for the current recipe"
+          >
             Sample
           </button>
           <button type="button" class="btn btn-sm" onClick={props.onClear}>

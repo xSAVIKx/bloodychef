@@ -8,9 +8,20 @@ import { OutputPane } from "./components/OutputPane";
 import { RecipePane } from "./components/RecipePane";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { importCyberChefUrl } from "./lib/cyberchef";
+import {
+  DEFAULT_INPUT,
+  OP_EXAMPLES,
+  SHOWCASE_RECIPES,
+  base64ToBytes,
+  buildStepsFromExample,
+  getDemoByKey,
+  getExampleForSteps,
+  mergeStepArgs,
+} from "./lib/examples";
 import { formatDurationUs } from "./lib/format";
 import {
   clearPrefs,
+  decodeDemoHash,
   decodeRecipeHash,
   encodeRecipeHash,
   loadPrefs,
@@ -32,17 +43,6 @@ import { ChefClient } from "./worker/client";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
-
-const SAMPLE_INPUT = JSON.stringify(
-  {
-    app: "BloodyChef",
-    engine: "Blood WASM",
-    mobile_first: true,
-    items: ["base64", "hex", "sha256", "gzip", "zstd", "brotli", "regex", "csv", "md"],
-  },
-  null,
-  2,
-);
 
 const MIME_EXT: Record<string, string> = {
   "application/json": "json",
@@ -81,9 +81,37 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
 
-  const [inputText, setInputText] = useState("Hello, BloodyChef!");
-  const [rawFile, setRawFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const initialDemo = useMemo(() => {
+    const key = decodeDemoHash(window.location.hash);
+    return key ? getDemoByKey(key) : null;
+  }, []);
+
+  const [inputText, setInputText] = useState(() => {
+    if (initialDemo) {
+      if (initialDemo.inputBase64) return "";
+      return initialDemo.input ?? "";
+    }
+    return DEFAULT_INPUT;
+  });
+  const [rawFile, setRawFile] = useState<{ name: string; bytes: Uint8Array } | null>(() => {
+    if (initialDemo?.inputBase64) {
+      return {
+        name: initialDemo.fileName ?? `${initialDemo.label}.bin`,
+        bytes: base64ToBytes(initialDemo.inputBase64),
+      };
+    }
+    return null;
+  });
   const [steps, setSteps] = useState<RecipeStep[]>(() => {
+    if (initialDemo) {
+      return initialDemo.steps.map((s) => ({
+        uid: nextStepUid(),
+        op: s.op,
+        enabled: true,
+        breakpoint: false,
+        args: s.args ? [...s.args] : [],
+      }));
+    }
     const fromHash = decodeRecipeHash(window.location.hash);
     if (fromHash && fromHash.length > 0) return fromHash;
     return [
@@ -104,7 +132,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const [mobileTab, setMobileTab] = useState<MobileTab>("input");
-  const [outputMode, setOutputMode] = useState<OutputMode>("text");
+  const [outputMode, setOutputMode] = useState<OutputMode>(() => initialDemo?.outputMode ?? "text");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ioOpen, setIoOpen] = useState(false);
@@ -137,6 +165,12 @@ export function App() {
         setCatalog(ops);
         setWasmSize(sz);
         setReady(true);
+        const byId = new Map(ops.map((o) => [o.id, o]));
+        if (initialDemo) {
+          setSteps((prev) =>
+            prev.map((s) => ({ ...s, args: mergeStepArgs(byId.get(s.op), s.args) })),
+          );
+        }
         if (window.location.hash.includes("recipe=") && !decodeRecipeHash(window.location.hash)) {
           try {
             const cc = importCyberChefUrl(window.location.hash, ops);
@@ -251,11 +285,31 @@ export function App() {
 
   const handleAddOp = useCallback(
     (op: OpMeta) => {
+      const ex = OP_EXAMPLES[op.id];
+      const isFresh =
+        steps.length === 0 && !rawFile && (inputText === "" || inputText === DEFAULT_INPUT);
+      if (isFresh && ex) {
+        setSteps(buildStepsFromExample(op.id, ex, catalog));
+        if (ex.inputBase64) {
+          setRawFile({
+            name: ex.fileName ?? `${op.id}.bin`,
+            bytes: base64ToBytes(ex.inputBase64),
+          });
+          setInputText("");
+        } else {
+          setRawFile(null);
+          setInputText(ex.input ?? "");
+        }
+        if (ex.outputMode) setOutputMode(ex.outputMode);
+        setMobileTab("recipe");
+        showToast(`Added ${op.name} with sample input`);
+        return;
+      }
       setSteps((prev) => [...prev, buildDefaultStep(op)]);
       setMobileTab("recipe");
       showToast(`Added ${op.name}`);
     },
-    [showToast],
+    [catalog, inputText, rawFile, showToast, steps.length],
   );
 
   const handleToggleFavorite = useCallback((opId: string) => {
@@ -317,25 +371,106 @@ export function App() {
     );
   }, []);
 
-  const handleLoadPreset = useCallback((preset: "encode_gz_b64" | "decode_b64_gz_json" | "sha256") => {
-    setInspectStep(-1);
-    if (preset === "encode_gz_b64") {
-      setSteps([
-        { uid: nextStepUid(), op: "gzip", enabled: true, breakpoint: false, args: [{ key: "level", value: "6" }] },
-        { uid: nextStepUid(), op: "to_base64", enabled: true, breakpoint: false, args: [{ key: "alphabet", value: "standard" }] },
-      ]);
-    } else if (preset === "decode_b64_gz_json") {
-      setSteps([
-        { uid: nextStepUid(), op: "from_base64", enabled: true, breakpoint: false, args: [{ key: "alphabet", value: "standard" }, { key: "lenient", value: "true" }] },
-        { uid: nextStepUid(), op: "gunzip", enabled: true, breakpoint: false, args: [{ key: "max_mb", value: "64" }] },
-        { uid: nextStepUid(), op: "json_pretty", enabled: true, breakpoint: false, args: [{ key: "indent", value: "2" }] },
-      ]);
+  const applyDemoKey = useCallback(
+    (key: string) => {
+      const demo = getDemoByKey(key);
+      if (!demo) return false;
+      const byId = new Map(catalog.map((o) => [o.id, o]));
+      setInspectStep(-1);
+      setSteps(
+        demo.steps.map((s) => ({
+          uid: nextStepUid(),
+          op: s.op,
+          enabled: true,
+          breakpoint: false,
+          args: mergeStepArgs(byId.get(s.op), s.args),
+        })),
+      );
+      if (demo.inputBase64) {
+        setRawFile({
+          name: demo.fileName ?? `${demo.label}.bin`,
+          bytes: base64ToBytes(demo.inputBase64),
+        });
+        setInputText("");
+      } else {
+        setRawFile(null);
+        setInputText(demo.input ?? "");
+      }
+      setOutputMode(demo.outputMode ?? "text");
+      return true;
+    },
+    [catalog],
+  );
+
+  useEffect(() => {
+    const onHash = () => {
+      const demoKey = decodeDemoHash(window.location.hash);
+      if (demoKey && applyDemoKey(demoKey)) return;
+      const fromHash = decodeRecipeHash(window.location.hash);
+      if (fromHash && fromHash.length > 0) {
+        setInspectStep(-1);
+        setSteps(fromHash);
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [applyDemoKey]);
+
+  const handleLoadPreset = useCallback(
+    (slug: string) => {
+      const recipe = SHOWCASE_RECIPES.find((r) => r.slug === slug);
+      if (!recipe) return;
+      const byId = new Map(catalog.map((o) => [o.id, o]));
+      setInspectStep(-1);
+      setSteps(
+        recipe.steps.map((s) => ({
+          uid: nextStepUid(),
+          op: s.op,
+          enabled: true,
+          breakpoint: false,
+          args: mergeStepArgs(byId.get(s.op), s.args),
+        })),
+      );
+      if (recipe.inputBase64) {
+        setRawFile({
+          name: recipe.fileName ?? `${recipe.slug}.bin`,
+          bytes: base64ToBytes(recipe.inputBase64),
+        });
+        setInputText("");
+      } else {
+        setRawFile(null);
+        setInputText(recipe.input ?? "");
+      }
+      setOutputMode(recipe.outputMode ?? "text");
+      showToast(`Loaded ${recipe.title}`);
+    },
+    [catalog, showToast],
+  );
+
+  const handleLoadSample = useCallback(() => {
+    const demo = getExampleForSteps(steps);
+    if (!demo) return;
+    if (demo.inputBase64) {
+      setRawFile({
+        name: demo.fileName ?? `${demo.label}.bin`,
+        bytes: base64ToBytes(demo.inputBase64),
+      });
+      setInputText("");
     } else {
-      setSteps([
-        { uid: nextStepUid(), op: "sha256", enabled: true, breakpoint: false, args: [{ key: "case", value: "lower" }] },
-      ]);
+      setRawFile(null);
+      setInputText(demo.input ?? "");
     }
-  }, []);
+    if (steps.length > 0 && demo.steps.length > 0 && demo.steps[0].op === steps[0].op && demo.steps[0].args) {
+      const byId = new Map(catalog.map((o) => [o.id, o]));
+      setSteps((prev) =>
+        prev.map((s, idx) =>
+          idx === 0 ? { ...s, args: mergeStepArgs(byId.get(s.op), demo.steps[0].args) } : s,
+        ),
+      );
+    }
+    if (demo.outputMode) setOutputMode(demo.outputMode);
+    showToast(`Loaded sample for ${demo.label}`);
+  }, [catalog, showToast, steps]);
 
   const handleShare = useCallback(async () => {
     const hash = encodeRecipeHash(steps);
@@ -455,10 +590,7 @@ export function App() {
               setRawFile(null);
               setInputText("");
             }}
-            onLoadSample={() => {
-              setRawFile(null);
-              setInputText(SAMPLE_INPUT);
-            }}
+            onLoadSample={handleLoadSample}
             onApplyMagic={handleApplyMagic}
           />
         </div>

@@ -1,4 +1,5 @@
 import { useMemo } from "preact/hooks";
+import { SHOWCASE_RECIPES } from "../lib/examples";
 import { formatBytes, formatDurationUs } from "../lib/format";
 import type { OpMeta, RecipeStep, StepTrace } from "../types";
 
@@ -17,7 +18,7 @@ interface RecipePaneProps {
   onRemoveStep: (uid: string) => void;
   onMoveStep: (index: number, delta: -1 | 1) => void;
   onUpdateArg: (uid: string, key: string, value: string) => void;
-  onLoadPreset: (preset: "encode_gz_b64" | "decode_b64_gz_json" | "sha256") => void;
+  onLoadPreset: (slug: string) => void;
 }
 
 function getArgValue(step: RecipeStep, key: string, fallback: string): string {
@@ -55,15 +56,11 @@ export function RecipePane(props: RecipePaneProps) {
             <p class="empty-title">No operations yet</p>
             <p class="muted">Tap <strong>+ Add</strong> to search {props.catalog.length} ops, or start from a preset:</p>
             <div class="preset-list">
-              <button type="button" class="btn" onClick={() => props.onLoadPreset("encode_gz_b64")}>
-                Gzip → To Base64
-              </button>
-              <button type="button" class="btn" onClick={() => props.onLoadPreset("decode_b64_gz_json")}>
-                From Base64 → Gunzip → JSON
-              </button>
-              <button type="button" class="btn" onClick={() => props.onLoadPreset("sha256")}>
-                SHA-256 Digest
-              </button>
+              {SHOWCASE_RECIPES.map((r) => (
+                <button key={r.slug} type="button" class="btn" onClick={() => props.onLoadPreset(r.slug)}>
+                  {r.title}
+                </button>
+              ))}
             </div>
           </div>
         ) : (
@@ -89,7 +86,8 @@ export function RecipePane(props: RecipePaneProps) {
                       <span class="step-name">{meta?.name ?? step.op}</span>
                       {trace && step.enabled && !isErr && (
                         <span class="step-metric">
-                          {formatDurationUs(trace.duration_us)} · {formatBytes(trace.output_len)}
+                          {trace.duration_us > 0 ? `${formatDurationUs(trace.duration_us)} · ` : ""}
+                          {formatBytes(trace.output_len)}
                         </span>
                       )}
                     </button>

@@ -126,6 +126,18 @@ export function encodeRecipeHash(steps: RecipeStep[]): string {
   return `#recipe=${encoded}`;
 }
 
+export function decodeDemoHash(hash: string): string | null {
+  if (!hash || !hash.includes("demo=")) return null;
+  try {
+    const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+    const params = new URLSearchParams(raw);
+    const key = params.get("demo")?.trim();
+    return key ? key : null;
+  } catch {
+    return null;
+  }
+}
+
 export function decodeRecipeHash(hash: string): RecipeStep[] | null {
   if (!hash || !hash.includes("recipe=")) return null;
   try {

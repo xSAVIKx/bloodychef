@@ -3,66 +3,11 @@ import { CodeBlock } from "../components/CodeBlock";
 import { SiteFooter } from "../components/SiteFooter";
 import { SiteHeader } from "../components/SiteHeader";
 import { CYBERCHEF_BARS, RUST_LINUX_BARS, type BarComparison } from "../lib/benchData";
+import { SHOWCASE_RECIPES } from "../lib/examples";
 import { GITHUB_URL, pageUrl } from "../lib/paths";
-import { encodeRecipeHash, nextStepUid } from "../lib/storage";
 
-interface ShowcaseRecipe {
-  title: string;
-  ops: string;
-  description: string;
-  steps: Array<{ op: string; args?: Array<{ key: string; value: string }> }>;
-}
-
-const SHOWCASE_RECIPES: ShowcaseRecipe[] = [
-  {
-    title: "JWT Inspector",
-    ops: "jwt_decode",
-    description: "Decode header, payload, and signature hex cleanly without leaving the browser.",
-    steps: [{ op: "jwt_decode" }],
-  },
-  {
-    title: "Base64 → Gunzip → JSON",
-    ops: "from_base64 | gunzip | json_pretty",
-    description: "Classic multi-step CyberChef chain running in one zero-copy WASM pipeline.",
-    steps: [{ op: "from_base64" }, { op: "gunzip" }, { op: "json_pretty" }],
-  },
-  {
-    title: "SHA-256 & BLAKE3",
-    ops: "blake3",
-    description: "Compute fast digests with pure Blood std.hash (pre-alpha, unaudited).",
-    steps: [{ op: "blake3" }],
-  },
-  {
-    title: "Mermaid → SVG Preview",
-    ops: "mermaid_to_svg",
-    description: "Render Mermaid diagrams to standalone SVG inside a sandboxed preview iframe.",
-    steps: [{ op: "mermaid_to_svg", args: [{ key: "theme", value: "dark" }] }],
-  },
-  {
-    title: "YAML → JSON → Minify",
-    ops: "yaml_to_json | json_minify",
-    description: "Convert YAML 1.2.2 configs and minify output in a single fast pass.",
-    steps: [{ op: "yaml_to_json" }, { op: "json_minify" }],
-  },
-  {
-    title: "Entropy & Byte Stats",
-    ops: "count_stats",
-    description: "Inspect byte count, printable ratio, and Shannon entropy for triage.",
-    steps: [{ op: "count_stats" }],
-  },
-];
-
-function recipeHref(steps: ShowcaseRecipe["steps"]): string {
-  const hash = encodeRecipeHash(
-    steps.map((s) => ({
-      uid: nextStepUid(),
-      op: s.op,
-      enabled: true,
-      breakpoint: false,
-      args: s.args ?? [],
-    })),
-  );
-  return `${pageUrl("app/")}${hash}`;
+function recipeHref(slug: string): string {
+  return `${pageUrl("app/")}#demo=recipe:${encodeURIComponent(slug)}`;
 }
 
 const INSTALL_SNIPPETS: Record<"unix" | "win" | "web", { label: string; code: string }> = {
@@ -237,7 +182,7 @@ export function HomePage() {
 
           <div class="cards-grid">
             {SHOWCASE_RECIPES.map((r) => (
-              <a class="feature-card" href={recipeHref(r.steps)} key={r.title}>
+              <a class="feature-card" href={recipeHref(r.slug)} key={r.slug}>
                 <span class="card-meta">{r.ops}</span>
                 <h3>{r.title}</h3>
                 <p>{r.description}</p>
