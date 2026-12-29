@@ -10,7 +10,26 @@ See [PLAN.md](PLAN.md) for architecture and roadmap. Licensed under [MIT](LICENS
 
 ## Quick Start
 
-### Prerequisites
+### Install Precompiled Binaries (Recommended)
+
+**Linux (`x86_64`) / macOS (`arm64`) shell installer (SHA-256 verified):**
+```sh
+curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh
+```
+
+**Homebrew (`macOS arm64` / `Linux x86_64`):**
+```sh
+brew install xsavikx/tap/bloodychef
+```
+
+**Windows (`x86_64`, PowerShell, SHA-256 verified):**
+```powershell
+irm https://xsavikx.github.io/bloodychef/install.ps1 | iex
+```
+
+Each installs `bchef` plus standalone single-op binaries (`bchef-b64`, `bchef-hash`, `bchef-gz`, `bchef-json`).
+
+### Prerequisites (Building from Source)
 - Blood toolchain (`blood 0.0.26+`, Clang 16+, `wasm-ld`)
 - [Bun](https://bun.sh) for the web app, WASM tests, and CLI parity tests
 - Optional: `hyperfine`, `gzip`, `zstd`, `jq`, `base64`, `base32`, `sha256sum`, `md5sum`, `b2sum` for native benchmarks

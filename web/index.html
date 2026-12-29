@@ -127,7 +127,7 @@
                 "name": "How do I install and run BloodyChef as a native CLI?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Install Blood v0.0.26+ (via install.sh on Linux/macOS or install.ps1 on Windows), clone https://github.com/xSAVIKx/bloodychef, and run ./scripts/build-tools.sh (or blood build bloodychef.cli.main --release). This builds the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) ranging from 183 to 436 KiB."
+                  "text": "On Linux x86_64 or macOS arm64, run curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh or brew install xsavikx/tap/bloodychef. On Windows x86_64 PowerShell, run irm https://xsavikx.github.io/bloodychef/install.ps1 | iex. Each installs the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) with SHA-256 verification. You can also build from source with Blood v0.0.26+ and ./scripts/build-tools.sh."
                 }
               },
               {

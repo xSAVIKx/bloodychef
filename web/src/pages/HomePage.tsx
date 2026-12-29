@@ -13,25 +13,27 @@ function recipeHref(slug: string): string {
 const INSTALL_SNIPPETS: Record<"unix" | "win" | "web", { label: string; code: string }> = {
   unix: {
     label: "Linux / macOS",
-    code: `curl -fsSL https://blood-lang.org/install.sh | sh
-git clone https://github.com/xSAVIKx/bloodychef.git
-cd bloodychef
-./scripts/build-tools.sh
-echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef bake "gzip | to_base64"`,
+    code: `# Shell installer (SHA-256 verified)
+curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh
+
+# Or Homebrew (macOS arm64 / Linux x86_64)
+brew install xsavikx/tap/bloodychef
+
+echo -n '{"a":1,"b":[2,3]}' | bchef bake "gzip | to_base64"`,
   },
   win: {
     label: "Windows (PowerShell)",
-    code: `irm https://blood-lang.org/install.ps1 | iex
-git clone https://github.com/xSAVIKx/bloodychef.git
-cd bloodychef
-blood build bloodychef.cli.main --release -o dist/bchef.exe
-"Hello, Blood!" | .\\dist\\bchef.exe blake3`,
+    code: `# PowerShell installer (SHA-256 verified)
+irm https://xsavikx.github.io/bloodychef/install.ps1 | iex
+
+"Hello, BloodyChef!" | bchef blake3`,
   },
   web: {
-    label: "Local Web / PWA (Bun)",
-    code: `git clone https://github.com/xSAVIKx/bloodychef.git
+    label: "Build from Source / PWA",
+    code: `curl -fsSL https://blood-lang.org/install.sh | sh
+git clone https://github.com/xSAVIKx/bloodychef.git
 cd bloodychef
-./scripts/build-wasm.sh
+./scripts/build-tools.sh && ./scripts/build-wasm.sh
 cd web && bun install && bun run dev`,
   },
 };
@@ -51,7 +53,7 @@ const FAQ_ITEMS: Array<{ q: string; a: string }> = [
   },
   {
     q: "How do I install and run BloodyChef as a native CLI?",
-    a: "Install Blood v0.0.26+ (via install.sh on Linux/macOS or install.ps1 on Windows), clone https://github.com/xSAVIKx/bloodychef, and run ./scripts/build-tools.sh (or blood build bloodychef.cli.main --release). This builds the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) ranging from 183 to 436 KiB.",
+    a: "On Linux x86_64 or macOS arm64, run curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh or brew install xsavikx/tap/bloodychef. On Windows x86_64 PowerShell, run irm https://xsavikx.github.io/bloodychef/install.ps1 | iex. Each installs the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) with SHA-256 verification. You can also build from source with Blood v0.0.26+ and ./scripts/build-tools.sh.",
   },
   {
     q: "Are BloodyChef's cryptographic operations audited for production secrets?",

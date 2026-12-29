@@ -59,10 +59,22 @@ export function DocsPage() {
             <section class="section-block" id="quickstart">
               <h2 class="section-title">Quick Start</h2>
               <p class="section-sub">
-                BloodyChef builds cleanly on Linux x86_64, macOS arm64, and Windows x86_64 with Blood <code>v0.0.26+</code>, Clang 16+, and <code>wasm-ld</code>.
+                Install precompiled binaries with SHA-256 verification (<code>bchef</code> + standalone tools), or build from source with Blood <code>v0.0.26+</code>.
               </p>
               <CodeBlock
-                label="Run all tests (Blood + fuzz + WASM + CLI parity + Web)"
+                label="Install — Linux x86_64 / macOS arm64 (shell)"
+                code={`curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh`}
+              />
+              <CodeBlock
+                label="Install — Homebrew (macOS arm64 / Linux x86_64)"
+                code={`brew install xsavikx/tap/bloodychef`}
+              />
+              <CodeBlock
+                label="Install — Windows x86_64 (PowerShell)"
+                code={`irm https://xsavikx.github.io/bloodychef/install.ps1 | iex`}
+              />
+              <CodeBlock
+                label="Build from source & run all tests (Blood + fuzz + WASM + CLI parity + Web)"
                 code={`./scripts/test-all.sh`}
               />
               <CodeBlock
