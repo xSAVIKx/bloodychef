@@ -20,7 +20,7 @@ for (let i = 2; i < process.argv.length; i += 1) {
 
 function quoteArg(arg) {
   if (isWin) {
-    if (/^[A-Za-z0-9_./:\\=-]+$/.test(arg)) return arg;
+    if (/^[A-Za-z0-9_~./:\\=-]+$/.test(arg)) return arg;
     return `"${arg.replace(/"/g, '\\"')}"`;
   }
   if (/^[A-Za-z0-9_./:=+-]+$/.test(arg)) return arg;
@@ -28,7 +28,12 @@ function quoteArg(arg) {
 }
 
 function cmdStr(bin, args) {
-  return `${[bin, ...args].map(quoteArg).join(" ")} > ${nullSink}`;
+  const inner = `${[bin, ...args].map(quoteArg).join(" ")} > ${nullSink}`;
+  // cmd.exe /C strips outer quotes when a command starts with '"' and has >2 quotes.
+  if (isWin && inner.startsWith('"')) {
+    return `"${inner}"`;
+  }
+  return inner;
 }
 
 function hasExe(binPath) {
