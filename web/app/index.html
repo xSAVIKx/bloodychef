@@ -13,16 +13,97 @@
       } catch (_) {}
     </script>
     <meta name="theme-color" content="#b91c1c" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="Yurii Serhiichuk" />
     <meta
       name="description"
-      content="Interactive BloodyChef Workbench: 102 data transformation operations running locally in Blood WebAssembly with offline PWA support."
+      content="Interactive BloodyChef Workbench: 102 data transformation operations running locally in Blood WebAssembly with offline PWA support, CyberChef interop, and hex/SVG preview."
     />
+    <link rel="canonical" href="https://xsavikx.github.io/bloodychef/app/" />
+    <link rel="alternate" type="text/plain" href="https://xsavikx.github.io/bloodychef/llms.txt" title="LLM Summary" />
+    <link rel="ard" type="application/json" href="../ard.json" />
     <link rel="icon" href="../icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="../manifest.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BloodyChef" />
+    <meta property="og:title" content="BloodyChef Workbench — Fast Blood WASM Demo" />
+    <meta
+      property="og:description"
+      content="Run 102 encoding, hashing, compression, data format, archive, media, and flow pipelines 100% locally in your browser with Blood WebAssembly."
+    />
+    <meta property="og:url" content="https://xsavikx.github.io/bloodychef/app/" />
+    <meta property="og:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BloodyChef interactive WebAssembly data transformation workbench" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BloodyChef Workbench — Fast Blood WASM Demo" />
+    <meta
+      name="twitter:description"
+      content="102 pure Blood operations running offline in WebAssembly. Import CyberChef recipes and inspect hex, text, trace, and sandboxed SVG/HTML previews."
+    />
+    <meta name="twitter:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+
     <title>BloodyChef Workbench — Fast Blood WASM Demo</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://xsavikx.github.io/bloodychef/app/#webapp",
+            "name": "BloodyChef Workbench",
+            "url": "https://xsavikx.github.io/bloodychef/app/",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any (WebAssembly browser)",
+            "browserRequirements": "Requires WebAssembly and JavaScript",
+            "isAccessibleForFree": true,
+            "license": "https://opensource.org/licenses/MIT",
+            "description": "Offline-capable interactive workbench running 102 data transformation operations locally in freestanding Blood WebAssembly.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Overview",
+                "item": "https://xsavikx.github.io/bloodychef/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Workbench",
+                "item": "https://xsavikx.github.io/bloodychef/app/"
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <main style="max-width:48rem;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.5">
+        <h1>BloodyChef Workbench</h1>
+        <p>The interactive Workbench executes 102 pure Blood data transformation operations locally in your browser using freestanding WebAssembly (0 host imports) and requires JavaScript and WebAssembly enabled.</p>
+        <p>
+          Explore:
+          <a href="../">Overview</a> ·
+          <a href="../benchmarks/">Benchmarks</a> ·
+          <a href="../docs/">Docs &amp; 102 Operations</a> ·
+          <a href="https://github.com/xSAVIKx/bloodychef">GitHub</a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/entries/app.tsx"></script>
   </body>
 </html>

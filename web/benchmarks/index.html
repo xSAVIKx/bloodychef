@@ -13,13 +13,94 @@
       } catch (_) {}
     </script>
     <meta name="theme-color" content="#b91c1c" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="Yurii Serhiichuk" />
     <meta
       name="description"
-      content="BloodyChef cross-platform benchmarks comparing Blood WASM and native binaries against CyberChef JS, Rust (uutils, jaq, b3sum, ripgrep), and GNU tools."
+      content="BloodyChef cross-platform benchmarks comparing Blood WASM and native binaries against CyberChef JS v11.7.0, Rust (uutils/coreutils, jaq, b3sum, ripgrep), and GNU tools on Linux, macOS, and Windows."
     />
+    <link rel="canonical" href="https://xsavikx.github.io/bloodychef/benchmarks/" />
+    <link rel="alternate" type="text/plain" href="https://xsavikx.github.io/bloodychef/llms.txt" title="LLM Summary" />
+    <link rel="ard" type="application/json" href="../ard.json" />
     <link rel="icon" href="../icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="../manifest.webmanifest" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="BloodyChef" />
+    <meta property="og:title" content="Benchmarks — BloodyChef vs CyberChef JS, Rust &amp; GNU" />
+    <meta
+      property="og:description"
+      content="Verified hyperfine 2.0.0 benchmarks on Linux x64, macOS arm64, and Windows x64 plus WASM vs CyberChef JS v11.7.0 and an interactive in-browser benchmark runner."
+    />
+    <meta property="og:url" content="https://xsavikx.github.io/bloodychef/benchmarks/" />
+    <meta property="og:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BloodyChef cross-platform benchmarks vs CyberChef JS, Rust, and GNU tools" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Benchmarks — BloodyChef vs CyberChef JS, Rust &amp; GNU" />
+    <meta
+      name="twitter:description"
+      content="Up to 97.4× faster than CyberChef JS and 47.0× faster than Rust uutils od across verified Linux, macOS, and Windows runs."
+    />
+    <meta name="twitter:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+
     <title>Benchmarks — BloodyChef vs CyberChef JS, Rust &amp; GNU</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "BloodyChef Cross-Platform Benchmarks vs CyberChef JS, Rust & GNU",
+            "url": "https://xsavikx.github.io/bloodychef/benchmarks/",
+            "description": "Head-to-head benchmark comparison of BloodyChef freestanding WebAssembly and native Blood binaries against CyberChef JS v11.7.0, Rust (uutils/coreutils 0.13.0, jaq 3.2.0, b3sum 1.8.9, ripgrep), and GNU/C tools across Linux x64, macOS arm64, and Windows x64.",
+            "dateModified": "2026-12-29",
+            "author": {
+              "@type": "Person",
+              "name": "Yurii Serhiichuk",
+              "url": "https://github.com/xSAVIKx"
+            }
+          },
+          {
+            "@type": "Dataset",
+            "name": "BloodyChef Cross-Platform CLI & WASM Benchmark Results",
+            "url": "https://xsavikx.github.io/bloodychef/benchmarks/",
+            "description": "Wall-clock benchmark measurements collected with hyperfine 2.0.0 across Linux x64, macOS arm64, and Windows x64 plus Bun 1.5.0 WASM vs CyberChef JS v11.7.0 comparisons.",
+            "license": "https://opensource.org/licenses/MIT",
+            "creator": {
+              "@type": "Person",
+              "name": "Yurii Serhiichuk"
+            },
+            "distribution": [
+              {
+                "@type": "DataDownload",
+                "encodingFormat": "text/plain",
+                "contentUrl": "https://xsavikx.github.io/bloodychef/llms-full.txt"
+              }
+            ]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Overview",
+                "item": "https://xsavikx.github.io/bloodychef/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Benchmarks",
+                "item": "https://xsavikx.github.io/bloodychef/benchmarks/"
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

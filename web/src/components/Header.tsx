@@ -19,7 +19,11 @@ interface HeaderProps {
 
 export function Header(props: HeaderProps) {
   return (
-    <header class="topbar">
+    <>
+      <a href="#main-content" class="skip-link">
+        Skip to main content
+      </a>
+      <header class="topbar">
       <div class="brand">
         <a href={pageUrl("")} class="brand-link" title="Back to BloodyChef overview">
           <span class="brand-mark" aria-hidden="true">BC</span>
@@ -138,5 +142,6 @@ export function Header(props: HeaderProps) {
         </button>
       </div>
     </header>
+    </>
   );
 }

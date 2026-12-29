@@ -1,0 +1,37 @@
+# BloodyChef
+
+> Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure Blood engine targeting freestanding WebAssembly and native CLI binaries for Linux, macOS, and Windows.
+
+BloodyChef implements **102 operations across 9 categories** (Encoding, Hashing, Compression, Data Format, Text & Bytes, Archive, Media, Crypto, Flow) with **0 `unsafe` blocks**, **0 WASM host imports**, **0 Libc FFI**, and **0 lint findings**. It runs 100% locally in the browser as an offline PWA (~1.69 MiB gzipped WASM) and ships as `bchef` plus compact standalone single-op binaries (`bchef-b64`, `bchef-hash`, `bchef-gz`, `bchef-json`).
+
+**Important caveat:** Built with Blood `v0.0.26` (pre-alpha). Cryptographic primitives from Blood `std.crypto` / `std.hash` are unaudited — do not use BloodyChef for production secrets.
+
+## Pages
+
+- [Overview](https://xsavikx.github.io/bloodychef/): Product overview, key speed metrics, 6 one-click showcase recipes, quick start, and FAQ.
+- [Live Workbench Demo](https://xsavikx.github.io/bloodychef/app/): Interactive offline-capable Blood WASM workbench supporting CyberChef recipe/URL import & export, per-step breakpoints, hex dump, sandboxed HTML/SVG preview, and `#demo=` deep links.
+- [Benchmarks](https://xsavikx.github.io/bloodychef/benchmarks/): Verified cross-platform benchmarks comparing Blood WASM & native binaries against CyberChef JS v11.7.0, Rust (`uutils/coreutils 0.13.0`, `jaq 3.2.0`, `b3sum 1.8.9`, `ripgrep`), and GNU/C tools across Linux x64, macOS arm64, and Windows x64 — plus an in-browser live benchmark runner.
+- [Docs & 102 Operations](https://xsavikx.github.io/bloodychef/docs/): CLI reference, standalone binary sizes, architecture notes, CyberChef interop, and searchable catalog of all 102 operations.
+
+## Key Verified Benchmarks
+
+- **WASM vs CyberChef JS v11.7.0 (1 MiB):** To Hex `97.42× faster`, XOR `84.57× faster`, To Base64 `44.68× faster`, MD5 `39.17× faster`, Gunzip `19.51× faster`, Gzip `15.06× faster`, SHA-256 `12.39× faster`.
+- **Linux x64 (`Intel Xeon 6973P-C`, `hyperfine 2.0.0`):** Hex Dump `47.04× faster` than Rust `uutils od`, JSON Minify `5.34× faster` than Rust `jaq`, Regex Match `3.12× faster` than `ripgrep`, Base32 `2.93× faster` than `uutils base32`, Base64 32 MiB `2.12× faster` than `uutils base64`.
+- **macOS arm64 (`Apple M1 Virtual`):** Hex Dump `28.28× faster` than `uutils od`, Base64 `8.82× faster` than `uutils base64`, JSON Minify `4.87× faster` than `jaq` (`11.39×` vs `jq`), Regex `1.88× faster` than `ripgrep`.
+- **Windows x64 (`AMD EPYC 7763`):** `bchef.exe` beat every Rust CLI tested — Hex Dump `23.85× faster` than `uutils od`, Regex `4.57× faster` than `ripgrep`, JSON Minify `4.46× faster` than `jaq` (`107.77×` vs `jq`), BLAKE3 `1.22× faster` than `b3sum`.
+- **Memory:** Streaming I/O keeps peak RSS at `11.73 MiB` even on 32 MiB inputs.
+
+## Quick Start
+
+```sh
+curl -fsSL https://blood-lang.org/install.sh | sh
+git clone https://github.com/xSAVIKx/bloodychef.git
+cd bloodychef
+./scripts/build-tools.sh
+echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef bake "gzip | to_base64"
+```
+
+## Full Reference
+
+- [llms-full.txt](https://xsavikx.github.io/bloodychef/llms-full.txt): Complete benchmark tables, CLI docs, and all 102 operations with direct demo URLs.
+- [GitHub Repository](https://github.com/xSAVIKx/bloodychef): MIT-licensed source code, CI workflows, and benchmark scripts.

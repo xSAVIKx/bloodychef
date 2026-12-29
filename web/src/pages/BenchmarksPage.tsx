@@ -56,6 +56,30 @@ function BarExplorer({ items }: { items: BarComparison[] }) {
   );
 }
 
+const CHART_KEYS = ["cc", "rust"] as const;
+const BENCH_TAB_KEYS = ["cyberchef", "linux", "macos", "windows", "scaling"] as const;
+
+function handleTabKeys<T extends string>(
+  ev: KeyboardEvent,
+  keys: readonly T[],
+  current: T,
+  select: (next: T) => void,
+  idPrefix: string,
+) {
+  const idx = keys.indexOf(current);
+  let targetIdx = -1;
+  if (ev.key === "ArrowRight") targetIdx = (idx + 1) % keys.length;
+  else if (ev.key === "ArrowLeft") targetIdx = (idx - 1 + keys.length) % keys.length;
+  else if (ev.key === "Home") targetIdx = 0;
+  else if (ev.key === "End") targetIdx = keys.length - 1;
+  if (targetIdx >= 0) {
+    ev.preventDefault();
+    const next = keys[targetIdx];
+    select(next);
+    document.getElementById(`${idPrefix}-${next}`)?.focus();
+  }
+}
+
 function CrossTable({ rows, label, meta, note }: { rows: CrossBenchRow[]; label: string; meta: string; note?: string }) {
   return (
     <div class="stack-gap">
@@ -63,20 +87,21 @@ function CrossTable({ rows, label, meta, note }: { rows: CrossBenchRow[]; label:
       {note && <div class="callout">{note}</div>}
       <div class="table-wrapper" tabindex={0} role="region" aria-label={label}>
         <table class="data-table">
+          <caption class="sr-only">{label}</caption>
           <thead>
             <tr>
-              <th>Workload</th>
-              <th class="num-col">bchef (Blood)</th>
-              <th class="num-col">Rust Alternative</th>
-              <th class="num-col">C / OS Alternative</th>
-              <th class="num-col">vs Rust</th>
-              <th class="num-col">vs C / OS</th>
+              <th scope="col">Workload</th>
+              <th scope="col" class="num-col">bchef (Blood)</th>
+              <th scope="col" class="num-col">Rust Alternative</th>
+              <th scope="col" class="num-col">C / OS Alternative</th>
+              <th scope="col" class="num-col">vs Rust</th>
+              <th scope="col" class="num-col">vs C / OS</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.workload}>
-                <th>{r.workload}</th>
+                <th scope="row">{r.workload}</th>
                 <td class="num-col">{r.blood}</td>
                 <td class="num-col">{r.rust}</td>
                 <td class="num-col">{r.os}</td>
@@ -102,7 +127,7 @@ export function BenchmarksPage() {
   return (
     <>
       <SiteHeader active="benchmarks" />
-      <main class="page-main container">
+      <main id="main-content" tabIndex={-1} class="page-main container">
         <section class="hero">
           <span class="hero-eyebrow">
             <span class="eyebrow-dot" aria-hidden="true" />
@@ -154,27 +179,38 @@ export function BenchmarksPage() {
               <p class="section-sub">Shorter bars are faster (wall-clock milliseconds).</p>
             </div>
           </div>
-          <div class="site-tablist" role="tablist" aria-label="Visual chart comparison">
+          <div
+            class="site-tablist"
+            role="tablist"
+            aria-label="Visual chart comparison"
+            onKeyDown={(ev) => handleTabKeys(ev, CHART_KEYS, chartMode, setChartMode, "chart-tab")}
+          >
             <button
+              id="chart-tab-cc"
               type="button"
               role="tab"
               class="site-tab"
               aria-selected={chartMode === "cc"}
+              aria-controls="chart-panel"
+              tabIndex={chartMode === "cc" ? 0 : -1}
               onClick={() => setChartMode("cc")}
             >
               WASM vs CyberChef JS
             </button>
             <button
+              id="chart-tab-rust"
               type="button"
               role="tab"
               class="site-tab"
               aria-selected={chartMode === "rust"}
+              aria-controls="chart-panel"
+              tabIndex={chartMode === "rust" ? 0 : -1}
               onClick={() => setChartMode("rust")}
             >
               Linux x64 vs Rust
             </button>
           </div>
-          <div class="site-tabpanel">
+          <div id="chart-panel" class="site-tabpanel" role="tabpanel" aria-labelledby={`chart-tab-${chartMode}`}>
             <BarExplorer items={chartMode === "cc" ? CYBERCHEF_BARS : RUST_LINUX_BARS} />
           </div>
         </section>
@@ -187,25 +223,30 @@ export function BenchmarksPage() {
             </div>
           </div>
 
-          <div class="site-tablist" role="tablist" aria-label="Benchmark platform tables">
-            <button type="button" role="tab" class="site-tab" aria-selected={tab === "cyberchef"} onClick={() => setTab("cyberchef")}>
+          <div
+            class="site-tablist"
+            role="tablist"
+            aria-label="Benchmark platform tables"
+            onKeyDown={(ev) => handleTabKeys(ev, BENCH_TAB_KEYS, tab, setTab, "bench-tab")}
+          >
+            <button id="bench-tab-cyberchef" type="button" role="tab" class="site-tab" aria-selected={tab === "cyberchef"} aria-controls="bench-panel" tabIndex={tab === "cyberchef" ? 0 : -1} onClick={() => setTab("cyberchef")}>
               vs CyberChef JS
             </button>
-            <button type="button" role="tab" class="site-tab" aria-selected={tab === "linux"} onClick={() => setTab("linux")}>
+            <button id="bench-tab-linux" type="button" role="tab" class="site-tab" aria-selected={tab === "linux"} aria-controls="bench-panel" tabIndex={tab === "linux" ? 0 : -1} onClick={() => setTab("linux")}>
               Linux x64 (Rust &amp; GNU)
             </button>
-            <button type="button" role="tab" class="site-tab" aria-selected={tab === "macos"} onClick={() => setTab("macos")}>
+            <button id="bench-tab-macos" type="button" role="tab" class="site-tab" aria-selected={tab === "macos"} aria-controls="bench-panel" tabIndex={tab === "macos" ? 0 : -1} onClick={() => setTab("macos")}>
               macOS arm64 (Rust &amp; GNU)
             </button>
-            <button type="button" role="tab" class="site-tab" aria-selected={tab === "windows"} onClick={() => setTab("windows")}>
+            <button id="bench-tab-windows" type="button" role="tab" class="site-tab" aria-selected={tab === "windows"} aria-controls="bench-panel" tabIndex={tab === "windows" ? 0 : -1} onClick={() => setTab("windows")}>
               Windows x64 (Rust)
             </button>
-            <button type="button" role="tab" class="site-tab" aria-selected={tab === "scaling"} onClick={() => setTab("scaling")}>
+            <button id="bench-tab-scaling" type="button" role="tab" class="site-tab" aria-selected={tab === "scaling"} aria-controls="bench-panel" tabIndex={tab === "scaling" ? 0 : -1} onClick={() => setTab("scaling")}>
               Startup, RSS &amp; Scaling
             </button>
           </div>
 
-          <div class="site-tabpanel">
+          <div id="bench-panel" class="site-tabpanel" role="tabpanel" aria-labelledby={`bench-tab-${tab}`}>
             {tab === "cyberchef" && (
               <div class="stack-gap">
                 <p class="section-sub">
@@ -213,19 +254,20 @@ export function BenchmarksPage() {
                 </p>
                 <div class="table-wrapper" tabindex={0} role="region" aria-label="BloodyChef WASM vs CyberChef JS benchmark table">
                   <table class="data-table">
+                    <caption class="sr-only">BloodyChef WASM vs CyberChef JS v11.7.0 benchmark table</caption>
                     <thead>
                       <tr>
-                        <th>Workload</th>
-                        <th class="num-col">Native (bchef)</th>
-                        <th class="num-col">Blood WASM</th>
-                        <th class="num-col">CyberChef JS v11.7.0</th>
-                        <th class="num-col">WASM vs CC</th>
+                        <th scope="col">Workload</th>
+                        <th scope="col" class="num-col">Native (bchef)</th>
+                        <th scope="col" class="num-col">Blood WASM</th>
+                        <th scope="col" class="num-col">CyberChef JS v11.7.0</th>
+                        <th scope="col" class="num-col">WASM vs CC</th>
                       </tr>
                     </thead>
                     <tbody>
                       {CYBERCHEF_ROWS.map((r) => (
                         <tr key={r.workload}>
-                          <th>{r.workload}</th>
+                          <th scope="row">{r.workload}</th>
                           <td class="num-col">{r.nativeMs.toFixed(2)} ms</td>
                           <td class="num-col">{r.wasmMs.toFixed(2)} ms</td>
                           <td class="num-col">{r.ccMs.toFixed(2)} ms</td>
@@ -266,18 +308,19 @@ export function BenchmarksPage() {
             {tab === "scaling" && (
               <div class="table-wrapper" tabindex={0} role="region" aria-label="Startup latency, peak RSS, and 32 MiB scaling">
                 <table class="data-table">
+                  <caption class="sr-only">Startup latency, peak RSS, and 32 MiB scaling</caption>
                   <thead>
                     <tr>
-                      <th>Measurement</th>
-                      <th>bchef / Standalone</th>
-                      <th>Linux Alternative</th>
-                      <th>Notes</th>
+                      <th scope="col">Measurement</th>
+                      <th scope="col">bchef / Standalone</th>
+                      <th scope="col">Linux Alternative</th>
+                      <th scope="col">Notes</th>
                     </tr>
                   </thead>
                   <tbody>
                     {SCALING_ROWS.map((r) => (
                       <tr key={r.metric}>
-                        <th>{r.metric}</th>
+                        <th scope="row">{r.metric}</th>
                         <td>{r.blood}</td>
                         <td>{r.alt}</td>
                         <td>{r.notes}</td>

@@ -72,9 +72,9 @@ export function ImportExportDialog(props: ImportExportDialogProps) {
       }}
     >
       <div class="dialog-header">
-        <h1 id="io-dialog-title" class="dialog-title">
+        <h2 id="io-dialog-title" class="dialog-title">
           Recipe Import / Export
-        </h1>
+        </h2>
         <form method="dialog">
           <button type="submit" class="btn btn-icon btn-sm" aria-label="Close import export dialog">
             ×

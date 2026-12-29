@@ -16,13 +16,133 @@
       } catch (_) {}
     </script>
     <meta name="theme-color" content="#b91c1c" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="Yurii Serhiichuk" />
     <meta
       name="description"
-      content="Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure Blood engine targeting WebAssembly and native binaries."
+      content="Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure Blood engine targeting WebAssembly and native Linux, macOS, and Windows binaries."
     />
+    <link rel="canonical" href="https://xsavikx.github.io/bloodychef/" />
+    <link rel="alternate" type="text/plain" href="https://xsavikx.github.io/bloodychef/llms.txt" title="LLM Summary" />
+    <link rel="ard" type="application/json" href="./ard.json" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BloodyChef" />
+    <meta property="og:title" content="BloodyChef — Fast Blood WASM &amp; Native Data Workbench" />
+    <meta
+      property="og:description"
+      content="102 pure Blood data transformation operations running at native speed in WebAssembly (0 host imports, offline PWA) and native CLIs for Linux, macOS, and Windows."
+    />
+    <meta property="og:url" content="https://xsavikx.github.io/bloodychef/" />
+    <meta property="og:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BloodyChef — 102 pure Blood ops, 97.4x faster than CyberChef JS, 47.0x faster than Rust uutils od" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BloodyChef — Fast Blood WASM &amp; Native Data Workbench" />
+    <meta
+      name="twitter:description"
+      content="Mobile-first CyberChef-inspired workbench in pure Blood. Up to 97.4× faster than CyberChef JS and 47.0× faster than Rust uutils od."
+    />
+    <meta name="twitter:image" content="https://xsavikx.github.io/bloodychef/og-image.png" />
+    <meta name="twitter:image:alt" content="BloodyChef — Fast Blood WASM &amp; Native Data Workbench" />
+
     <title>BloodyChef — Fast Blood WASM &amp; Native Data Workbench</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://xsavikx.github.io/bloodychef/#website",
+            "url": "https://xsavikx.github.io/bloodychef/",
+            "name": "BloodyChef",
+            "description": "Fast, mobile-first CyberChef-inspired data transformation workbench powered by pure Blood WebAssembly and native CLI binaries.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://xsavikx.github.io/bloodychef/#software",
+            "name": "BloodyChef",
+            "alternateName": "bchef",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web, Linux, macOS, Windows",
+            "url": "https://xsavikx.github.io/bloodychef/app/",
+            "downloadUrl": "https://github.com/xSAVIKx/bloodychef",
+            "screenshot": "https://xsavikx.github.io/bloodychef/og-image.png",
+            "license": "https://opensource.org/licenses/MIT",
+            "softwareVersion": "0.0.1",
+            "description": "Mobile-first CyberChef-inspired data transformation workbench with 102 pure Blood operations, zero unsafe blocks, zero WASM host imports, offline PWA support, and native CLI binaries.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "102 operations across 9 categories (Encoding, Hashing, Compression, Data Format, Text & Bytes, Archive, Media, Crypto, Flow)",
+              "Freestanding WebAssembly engine with 0 host imports and 0 unsafe blocks",
+              "Native CLI (bchef) and standalone single-op binaries for Linux, macOS, and Windows",
+              "Offline-first mobile PWA with 44px touch targets and sandboxed HTML/SVG preview",
+              "CyberChef JSON and #recipe= URL import/export with per-step breakpoints"
+            ],
+            "author": {
+              "@type": "Person",
+              "name": "Yurii Serhiichuk",
+              "url": "https://github.com/xSAVIKx"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://xsavikx.github.io/bloodychef/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is BloodyChef and how does it compare to CyberChef?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "BloodyChef is a fast, mobile-first data transformation workbench inspired by GCHQ CyberChef. Instead of running pure JavaScript bundles, BloodyChef compiles 102 operations from a single pure Blood codebase into freestanding WebAssembly (~1.69 MiB gzipped) and native CLI binaries for Linux, macOS, and Windows, while supporting CyberChef JSON and #recipe= URL import and export."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How fast is BloodyChef compared to CyberChef JS, Rust, and GNU tools?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "In verified 1 MiB benchmarks, Blood WASM runs up to 97.4× faster than CyberChef JS v11.7.0 (To Hex), 84.6× faster (XOR), and 44.7× faster (To Base64). As a native CLI measured with hyperfine 2.0.0 on Linux x64, bchef runs 47.04× faster than Rust uutils od, 5.34× faster than jaq, and 3.12× faster than ripgrep, while keeping O(1) peak RSS at 11.73 MiB on 32 MiB files."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does BloodyChef work offline and keep my data private?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Every transformation executes 100% locally inside your browser using a freestanding WebAssembly module with zero host imports and zero network calls. A Service Worker caches the app shell and WASM binary for full offline PWA use, and HTML/SVG output previews run inside an empty sandbox=\"\" iframe."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I install and run BloodyChef as a native CLI?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Install Blood v0.0.26+ (via install.sh on Linux/macOS or install.ps1 on Windows), clone https://github.com/xSAVIKx/bloodychef, and run ./scripts/build-tools.sh (or blood build bloodychef.cli.main --release). This builds the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) ranging from 183 to 436 KiB."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are BloodyChef's cryptographic operations audited for production secrets?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. BloodyChef is built with pre-alpha Blood v0.0.26, and its cryptographic and hashing operations from Blood std.crypto and std.hash are unaudited. Use them for inspection, learning, CTFs, and prototyping — not for protecting production secrets."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

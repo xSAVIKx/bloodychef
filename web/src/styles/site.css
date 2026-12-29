@@ -90,6 +90,53 @@ a {
   border: 0;
 }
 
+.skip-link {
+  position: absolute;
+  inset-block-start: -100%;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.55rem 0.95rem;
+  border-radius: 8px;
+  background: var(--accent-btn);
+  color: var(--accent-contrast);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+}
+
+.skip-link:focus-visible {
+  inset-block-start: 0.75rem;
+}
+
+.faq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 0.95rem;
+}
+
+.faq-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.faq-card h3 {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.faq-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .container {
   inline-size: min(100% - 2rem, 72rem);
   margin-inline: auto;

@@ -1,7 +1,9 @@
 /// <reference types="vite/client" />
-import { render } from "preact";
+import { hydrate, render } from "preact";
 import { HomePage } from "../pages/HomePage";
 import "../styles/tokens.css";
 import "../styles/site.css";
 
-render(<HomePage />, document.getElementById("app")!);
+const root = document.getElementById("app")!;
+if (root.hasChildNodes()) hydrate(<HomePage />, root);
+else render(<HomePage />, root);

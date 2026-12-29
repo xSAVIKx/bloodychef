@@ -91,9 +91,9 @@ export function OpPickerDialog(props: OpPickerDialogProps) {
       }}
     >
       <div class="dialog-header">
-        <h1 id="op-picker-title" class="dialog-title">
+        <h2 id="op-picker-title" class="dialog-title">
           Add Operation
-        </h1>
+        </h2>
         <form method="dialog">
           <button type="submit" class="btn btn-icon btn-sm" aria-label="Close operation picker">
             ×

@@ -30,7 +30,7 @@ export function DocsPage() {
   return (
     <>
       <SiteHeader active="docs" />
-      <main class="page-main container">
+      <main id="main-content" tabIndex={-1} class="page-main container">
         <section class="hero">
           <span class="hero-eyebrow">
             <span class="eyebrow-dot" aria-hidden="true" />
@@ -91,21 +91,22 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
               />
               <div class="table-wrapper" tabindex={0} role="region" aria-label="Release artifact sizes">
                 <table class="data-table">
+                  <caption class="sr-only">Release artifact sizes</caption>
                   <thead>
                     <tr>
-                      <th>Artifact</th>
-                      <th class="num-col">Raw Size</th>
-                      <th class="num-col">Gzipped</th>
-                      <th>Notes</th>
+                      <th scope="col">Artifact</th>
+                      <th scope="col" class="num-col">Raw Size</th>
+                      <th scope="col" class="num-col">Gzipped</th>
+                      <th scope="col">Notes</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr><th>bloodychef.wasm</th><td class="num-col">4,906,261 B (4.68 MiB)</td><td class="num-col">1,767,243 B (1.69 MiB)</td><td>0 host imports, 102 ops</td></tr>
-                    <tr><th>bchef</th><td class="num-col">5.1 MiB</td><td class="num-col">—</td><td>Full Linux x86_64 CLI</td></tr>
-                    <tr><th>bchef-b64</th><td class="num-col">183 KiB</td><td class="num-col">—</td><td>Standalone Base64 encode/decode</td></tr>
-                    <tr><th>bchef-json</th><td class="num-col">205 KiB</td><td class="num-col">—</td><td>Standalone JSON minify/pretty</td></tr>
-                    <tr><th>bchef-hash</th><td class="num-col">331 KiB</td><td class="num-col">—</td><td>Standalone streaming hashes</td></tr>
-                    <tr><th>bchef-gz</th><td class="num-col">436 KiB</td><td class="num-col">—</td><td>Standalone Gzip compress/decompress</td></tr>
+                    <tr><th scope="row">bloodychef.wasm</th><td class="num-col">4,906,261 B (4.68 MiB)</td><td class="num-col">1,767,243 B (1.69 MiB)</td><td>0 host imports, 102 ops</td></tr>
+                    <tr><th scope="row">bchef</th><td class="num-col">5.1 MiB</td><td class="num-col">—</td><td>Full Linux x86_64 CLI</td></tr>
+                    <tr><th scope="row">bchef-b64</th><td class="num-col">183 KiB</td><td class="num-col">—</td><td>Standalone Base64 encode/decode</td></tr>
+                    <tr><th scope="row">bchef-json</th><td class="num-col">205 KiB</td><td class="num-col">—</td><td>Standalone JSON minify/pretty</td></tr>
+                    <tr><th scope="row">bchef-hash</th><td class="num-col">331 KiB</td><td class="num-col">—</td><td>Standalone streaming hashes</td></tr>
+                    <tr><th scope="row">bchef-gz</th><td class="num-col">436 KiB</td><td class="num-col">—</td><td>Standalone Gzip compress/decompress</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -189,7 +190,7 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
                 </div>
               </div>
 
-              <p class="section-sub" style="font-size:0.84rem">
+              <p class="section-sub" style="font-size:0.84rem" role="status" aria-live="polite">
                 Showing {filtered.length} of {OPS_CATALOG.length} operations
               </p>
 

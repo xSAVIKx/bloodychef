@@ -30,6 +30,9 @@ export function CodeBlock({ label, code }: CodeBlockProps) {
         >
           {copied ? "Copied ✓" : "Copy"}
         </button>
+        <span class="sr-only" role="status" aria-live="polite">
+          {copied ? `Copied ${label} snippet to clipboard` : ""}
+        </span>
       </div>
       <pre>
         <code>{code}</code>

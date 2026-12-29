@@ -66,9 +66,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
       }}
     >
       <div class="dialog-header">
-        <h1 id="settings-title" class="dialog-title">
+        <h2 id="settings-title" class="dialog-title">
           Settings &amp; Layout
-        </h1>
+        </h2>
         <form method="dialog">
           <button type="submit" autofocus class="btn btn-icon btn-sm" aria-label="Close settings">
             ×

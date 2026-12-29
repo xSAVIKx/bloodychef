@@ -256,12 +256,13 @@ export function LiveBenchRunner({ client: externalClient }: LiveBenchRunnerProps
           aria-label="Live WASM vs Browser JS benchmark results"
         >
           <table class={externalClient ? "trace-table" : "data-table"}>
+            <caption class="sr-only">Live in-browser Blood WASM vs Browser JavaScript benchmark results</caption>
             <thead>
               <tr>
-                <th>Workload</th>
-                <th>WASM</th>
-                <th>Browser JS</th>
-                <th>Speed / Rate</th>
+                <th scope="col">Workload</th>
+                <th scope="col">WASM</th>
+                <th scope="col">Browser JS</th>
+                <th scope="col">Speed / Rate</th>
               </tr>
             </thead>
             <tbody>
@@ -275,7 +276,7 @@ export function LiveBenchRunner({ client: externalClient }: LiveBenchRunnerProps
                     : r.throughput;
                 return (
                   <tr key={r.name}>
-                    <th>{r.name}</th>
+                    <th scope="row">{r.name}</th>
                     <td>
                       {r.wasmMs.toFixed(2)} ms
                       {r.pureWasmMs > 0 && <span class="muted"> ({r.pureWasmMs.toFixed(2)} WASM)</span>}

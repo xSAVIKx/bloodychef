@@ -550,7 +550,7 @@ export function App() {
         </div>
       )}
 
-      <main class="workspace" data-active-tab={mobileTab}>
+      <main id="main-content" tabIndex={-1} class="workspace" data-active-tab={mobileTab}>
         <div class="pane-slot slot-recipe">
           <RecipePane
             steps={steps}

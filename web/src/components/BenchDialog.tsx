@@ -31,9 +31,9 @@ export function BenchDialog(props: BenchDialogProps) {
       }}
     >
       <div class="dialog-header">
-        <h1 id="bench-title" class="dialog-title">
+        <h2 id="bench-title" class="dialog-title">
           WASM vs Browser JS Benchmark
-        </h1>
+        </h2>
         <form method="dialog">
           <button type="submit" class="btn btn-icon btn-sm" aria-label="Close benchmark dialog">
             ×

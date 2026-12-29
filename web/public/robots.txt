@@ -1,0 +1,9 @@
+# BloodyChef — https://xsavikx.github.io/bloodychef/
+# AI & LLM summary: https://xsavikx.github.io/bloodychef/llms.txt
+# Full reference: https://xsavikx.github.io/bloodychef/llms-full.txt
+
+User-agent: *
+Allow: /
+
+Sitemap: https://xsavikx.github.io/bloodychef/sitemap.xml
+Agentmap: https://xsavikx.github.io/bloodychef/ard.json

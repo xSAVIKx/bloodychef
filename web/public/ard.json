@@ -1,0 +1,28 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:xsavikx.github.io:bloodychef:workbench",
+      "displayName": "BloodyChef Workbench (Blood WASM)",
+      "type": "text/html",
+      "url": "https://xsavikx.github.io/bloodychef/app/",
+      "description": "Mobile-first CyberChef-inspired data transformation workbench executing 102 pure Blood operations locally in freestanding WebAssembly with zero host imports.",
+      "representativeQueries": [
+        "Encode or decode Base64, Base32, Base58, hex, URL, or Unicode fast in the browser",
+        "Inspect JWT tokens or decompress Base64 gzipped JSON offline",
+        "Run CyberChef recipes faster using WebAssembly"
+      ]
+    },
+    {
+      "identifier": "urn:air:xsavikx.github.io:bloodychef:llms-full",
+      "displayName": "BloodyChef Full Reference (102 Ops & Benchmarks)",
+      "type": "text/plain",
+      "url": "https://xsavikx.github.io/bloodychef/llms-full.txt",
+      "description": "Complete Markdown reference covering all 102 BloodyChef operations, CLI usage, standalone single-op binaries, and verified cross-platform Rust, GNU, and CyberChef JS benchmarks.",
+      "representativeQueries": [
+        "List all 102 operations supported by BloodyChef",
+        "How fast is BloodyChef vs CyberChef JS and Rust uutils coreutils?",
+        "How do I run bchef CLI pipelines on Linux, macOS, or Windows?"
+      ]
+    }
+  ]
+}

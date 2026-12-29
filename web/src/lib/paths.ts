@@ -1,4 +1,11 @@
+let ssrRoot: string | null = null;
+
+export function setSiteRoot(root: string | null): void {
+  ssrRoot = root;
+}
+
 export function siteRoot(): string {
+  if (ssrRoot !== null) return ssrRoot;
   if (typeof document === "undefined") return "./";
   return document.documentElement.dataset.root || "./";
 }

@@ -36,6 +36,50 @@ cd web && bun install && bun run dev`,
   },
 };
 
+const FAQ_ITEMS: Array<{ q: string; a: string }> = [
+  {
+    q: "What is BloodyChef and how does it compare to CyberChef?",
+    a: "BloodyChef is a fast, mobile-first data transformation workbench inspired by GCHQ CyberChef. Instead of running pure JavaScript bundles, BloodyChef compiles 102 operations from a single pure Blood codebase into freestanding WebAssembly (~1.69 MiB gzipped) and native CLI binaries for Linux, macOS, and Windows, while supporting CyberChef JSON and #recipe= URL import and export.",
+  },
+  {
+    q: "How fast is BloodyChef compared to CyberChef JS, Rust, and GNU tools?",
+    a: "In verified 1 MiB benchmarks, Blood WASM runs up to 97.4× faster than CyberChef JS v11.7.0 (To Hex), 84.6× faster (XOR), and 44.7× faster (To Base64). As a native CLI measured with hyperfine 2.0.0 on Linux x64, bchef runs 47.04× faster than Rust uutils od, 5.34× faster than jaq, and 3.12× faster than ripgrep, while keeping O(1) peak RSS at 11.73 MiB on 32 MiB files.",
+  },
+  {
+    q: "Does BloodyChef work offline and keep my data private?",
+    a: 'Yes. Every transformation executes 100% locally inside your browser using a freestanding WebAssembly module with zero host imports and zero network calls. A Service Worker caches the app shell and WASM binary for full offline PWA use, and HTML/SVG output previews run inside an empty sandbox="" iframe.',
+  },
+  {
+    q: "How do I install and run BloodyChef as a native CLI?",
+    a: "Install Blood v0.0.26+ (via install.sh on Linux/macOS or install.ps1 on Windows), clone https://github.com/xSAVIKx/bloodychef, and run ./scripts/build-tools.sh (or blood build bloodychef.cli.main --release). This builds the unified bchef CLI plus compact standalone single-op binaries (bchef-b64, bchef-hash, bchef-gz, bchef-json) ranging from 183 to 436 KiB.",
+  },
+  {
+    q: "Are BloodyChef's cryptographic operations audited for production secrets?",
+    a: "No. BloodyChef is built with pre-alpha Blood v0.0.26, and its cryptographic and hashing operations from Blood std.crypto and std.hash are unaudited. Use them for inspection, learning, CTFs, and prototyping — not for protecting production secrets.",
+  },
+];
+
+function handleTabKeys<T extends string>(
+  ev: KeyboardEvent,
+  keys: readonly T[],
+  current: T,
+  select: (next: T) => void,
+  idPrefix: string,
+) {
+  const idx = keys.indexOf(current);
+  let targetIdx = -1;
+  if (ev.key === "ArrowRight") targetIdx = (idx + 1) % keys.length;
+  else if (ev.key === "ArrowLeft") targetIdx = (idx - 1 + keys.length) % keys.length;
+  else if (ev.key === "Home") targetIdx = 0;
+  else if (ev.key === "End") targetIdx = keys.length - 1;
+  if (targetIdx >= 0) {
+    ev.preventDefault();
+    const next = keys[targetIdx];
+    select(next);
+    document.getElementById(`${idPrefix}-${next}`)?.focus();
+  }
+}
+
 function SpeedBarChart({ items }: { items: BarComparison[] }) {
   return (
     <div class="bar-list">
@@ -72,18 +116,21 @@ function SpeedBarChart({ items }: { items: BarComparison[] }) {
   );
 }
 
+const SPEED_KEYS = ["cc", "rust"] as const;
+const INSTALL_KEYS = ["unix", "win", "web"] as const;
+
 export function HomePage() {
-  const [speedTab, setSpeedTab] = useState<"cc" | "rust">("cc");
-  const [installTab, setInstallTab] = useState<"unix" | "win" | "web">("unix");
+  const [speedTab, setSpeedTab] = useState<(typeof SPEED_KEYS)[number]>("cc");
+  const [installTab, setInstallTab] = useState<(typeof INSTALL_KEYS)[number]>("unix");
 
   return (
     <>
       <SiteHeader active="home" />
-      <main class="page-main container">
+      <main id="main-content" tabIndex={-1} class="page-main container">
         <section class="hero">
           <span class="hero-eyebrow">
             <span class="eyebrow-dot" aria-hidden="true" />
-            <span>Pure Blood v0.0.26 · 0 unsafe · 0 WASM host imports</span>
+            Pure Blood v0.0.26 · 0 unsafe · 0 WASM host imports
           </span>
           <h1 class="hero-title">
             Data transformation at <span class="hero-title-accent">native speed</span>, on every device.
@@ -141,28 +188,44 @@ export function HomePage() {
             </a>
           </div>
 
-          <div class="site-tablist" role="tablist" aria-label="Speed comparison dataset">
+          <div
+            class="site-tablist"
+            role="tablist"
+            aria-label="Speed comparison dataset"
+            onKeyDown={(ev) => handleTabKeys(ev, SPEED_KEYS, speedTab, setSpeedTab, "speed-tab")}
+          >
             <button
+              id="speed-tab-cc"
               type="button"
               role="tab"
               class="site-tab"
               aria-selected={speedTab === "cc"}
+              aria-controls="speed-panel"
+              tabIndex={speedTab === "cc" ? 0 : -1}
               onClick={() => setSpeedTab("cc")}
             >
               WASM vs CyberChef JS
             </button>
             <button
+              id="speed-tab-rust"
               type="button"
               role="tab"
               class="site-tab"
               aria-selected={speedTab === "rust"}
+              aria-controls="speed-panel"
+              tabIndex={speedTab === "rust" ? 0 : -1}
               onClick={() => setSpeedTab("rust")}
             >
               Native vs Rust (Linux x64)
             </button>
           </div>
 
-          <div class="site-tabpanel">
+          <div
+            id="speed-panel"
+            class="site-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`speed-tab-${speedTab}`}
+          >
             <SpeedBarChart items={speedTab === "cc" ? CYBERCHEF_BARS.slice(0, 5) : RUST_LINUX_BARS.slice(0, 5)} />
           </div>
         </section>
@@ -203,14 +266,22 @@ export function HomePage() {
             </a>
           </div>
 
-          <div class="site-tablist" role="tablist" aria-label="Install platform">
-            {(["unix", "win", "web"] as const).map((k) => (
+          <div
+            class="site-tablist"
+            role="tablist"
+            aria-label="Install platform"
+            onKeyDown={(ev) => handleTabKeys(ev, INSTALL_KEYS, installTab, setInstallTab, "install-tab")}
+          >
+            {INSTALL_KEYS.map((k) => (
               <button
                 key={k}
+                id={`install-tab-${k}`}
                 type="button"
                 role="tab"
                 class="site-tab"
                 aria-selected={installTab === k}
+                aria-controls="install-panel"
+                tabIndex={installTab === k ? 0 : -1}
                 onClick={() => setInstallTab(k)}
               >
                 {INSTALL_SNIPPETS[k].label}
@@ -218,8 +289,31 @@ export function HomePage() {
             ))}
           </div>
 
-          <div class="site-tabpanel">
+          <div
+            id="install-panel"
+            class="site-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`install-tab-${installTab}`}
+          >
             <CodeBlock label={INSTALL_SNIPPETS[installTab].label} code={INSTALL_SNIPPETS[installTab].code} />
+          </div>
+        </section>
+
+        <section class="section-block" id="faq">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Frequently Asked Questions</h2>
+              <p class="section-sub">Direct answers about BloodyChef performance, privacy, CLI usage, and security.</p>
+            </div>
+          </div>
+
+          <div class="faq-grid">
+            {FAQ_ITEMS.map((item) => (
+              <article class="faq-card" key={item.q}>
+                <h3>{item.q}</h3>
+                <p>{item.a}</p>
+              </article>
+            ))}
           </div>
         </section>
       </main>

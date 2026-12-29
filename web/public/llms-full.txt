@@ -1,0 +1,234 @@
+# BloodyChef — Full Reference (llms-full.txt)
+
+> Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure Blood (v0.0.26) engine targeting freestanding WebAssembly and native Linux/macOS/Windows binaries. 102 operations across 9 categories. 0 unsafe blocks. 0 WASM host imports. 0 Libc FFI. MIT License.
+
+**Warning (Pre-alpha):** Built with Blood v0.0.26 (pre-alpha). Any cryptographic primitives from Blood std.crypto / std.hash are unaudited — do not use BloodyChef for production secrets.
+
+## URLs
+- Overview: https://xsavikx.github.io/bloodychef/
+- Live Workbench Demo: https://xsavikx.github.io/bloodychef/app/
+- Benchmarks: https://xsavikx.github.io/bloodychef/benchmarks/
+- Docs & Operations: https://xsavikx.github.io/bloodychef/docs/
+- GitHub: https://github.com/xSAVIKx/bloodychef
+
+## WASM vs CyberChef JS v11.7.0 (1 MiB)
+| Workload | Native bchef | Blood WASM | CyberChef JS v11.7.0 | Speedup |
+| --- | --- | --- | --- | --- |
+| To Hex (1 MiB) | 3.77 ms | 2.22 ms | 216.76 ms | 97.42x faster |
+| XOR (1 MiB, key='42') | 2.61 ms | 1.08 ms | 91.74 ms | 84.57x faster |
+| To Base64 (1 MiB) | 3.09 ms | 3.20 ms | 142.78 ms | 44.68x faster |
+| MD5 (1 MiB) | 3.34 ms | 2.28 ms | 89.35 ms | 39.17x faster |
+| Gunzip (1 MiB) | 2.75 ms | 1.73 ms | 33.76 ms | 19.51x faster |
+| Gzip (1 MiB) | 4.02 ms | 9.71 ms | 146.21 ms | 15.06x faster |
+| From Base64 (1 MiB) | 4.09 ms | 2.49 ms | 33.76 ms | 13.55x faster |
+| SHA-256 (1 MiB) | 3.37 ms | 7.35 ms | 91.04 ms | 12.39x faster |
+| Chain: B64d → Gunzip → JSON | 8.09 ms | 10.64 ms | 49.61 ms | 4.66x faster |
+| JSON Minify (~1 MiB) | 7.37 ms | 8.20 ms | 26.93 ms | 3.28x faster |
+
+## Linux x64 vs Rust & GNU
+_ubuntu-latest · Intel Xeon 6973P-C (4 cores) · Blood 0.0.26 · hyperfine 2.0.0 · uutils/coreutils 0.13.0 · jaq 3.2.0 · b3sum 1.8.9 · ripgrep 15.1.0_
+| Workload | bchef (Blood) | Rust | C / OS | vs Rust | vs C / OS |
+| --- | --- | --- | --- | --- | --- |
+| Base64 Encode (4 MiB) | 1.06 ms (bchef-b64: 1.03 ms) | uutils base64: 1.87 ms | GNU base64: 2.60 ms | 1.76× faster | 2.44× faster |
+| Base64 Decode (4 MiB) | 5.56 ms | uutils base64 -d: 8.80 ms | GNU base64 -d: 14.90 ms | 1.58× faster | 2.68× faster |
+| Base32 Encode (4 MiB) | 1.18 ms | uutils base32: 3.44 ms | GNU base32: 29.00 ms | 2.93× faster | 24.68× faster |
+| SHA-256 (4 MiB) | 3.32 ms (bchef-hash: 3.24 ms) | uutils sha256sum: 3.58 ms | GNU sha256sum: 4.31 ms | 1.08× faster | 1.30× faster |
+| SHA-1 (4 MiB) | 3.11 ms | uutils sha1sum: 3.34 ms | GNU sha1sum: 4.08 ms | 1.08× faster | 1.31× faster |
+| SHA-512 (4 MiB) | 6.91 ms | uutils sha512sum: 7.57 ms | GNU sha512sum: 8.19 ms | 1.10× faster | 1.19× faster |
+| MD5 (4 MiB) | 6.83 ms | uutils md5sum: 6.85 ms | GNU md5sum: 7.81 ms | 1.00× faster | 1.14× faster |
+| BLAKE2b (4 MiB) | 4.05 ms | uutils b2sum: 4.34 ms | GNU b2sum: 4.93 ms | 1.07× faster | 1.22× faster |
+| BLAKE3 (4 MiB) | 1.96 ms (bchef-hash: 1.88 ms) | b3sum (1T): 1.15 ms / (MT): 1.06 ms | — | 1.70× slower | — |
+| JSON Minify (~2 MiB) | 7.27 ms (bchef-json: 7.05 ms) | jaq -c .: 38.83 ms | jq -c .: 59.70 ms | 5.34× faster | 8.21× faster |
+| Regex Match (4 MiB) | 4.62 ms | rg -o: 14.44 ms | — | 3.12× faster | — |
+| Hex Dump (1 MiB) | 4.04 ms | uutils od: 190.15 ms | GNU od: 97.76 ms | 47.04× faster | 24.18× faster |
+| Gzip -6 Compress (4 MiB) | 7.89 ms (bchef-gz: 7.67 ms) | — | gzip -6: 5.65 ms | — | 1.40× slower |
+| Gunzip Decompress (4 MiB) | 1.62 ms (bchef-gz: 1.59 ms) | — | gzip -dc: 2.19 ms | — | 1.35× faster |
+| Zstd Compress (4 MiB) | 1.54 ms | — | zstd -c: 4.12 ms | — | 2.67× faster |
+| Zstd Decompress (4 MiB) | 1.66 ms | — | zstd -dc: 2.30 ms | — | 1.38× faster |
+| Base64 Encode (32 MiB) | 4.57 ms | uutils base64: 9.71 ms | GNU base64: 11.44 ms | 2.12× faster | 2.50× faster |
+| Gunzip Decompress (32 MiB) | 8.34 ms | — | gzip -dc: 13.87 ms | — | 1.66× faster |
+
+## macOS arm64 vs Rust & GNU
+_macos-latest · Apple M1 Virtual (arm64, 3 cores) · Blood 0.0.26 · hyperfine 2.0.0 · uutils/coreutils 0.13.0 · jaq 3.2.0 · b3sum 1.8.9 · ripgrep 16.0.0_
+| Workload | bchef (Blood) | Rust | C / OS | vs Rust | vs C / OS |
+| --- | --- | --- | --- | --- | --- |
+| Base64 Encode (4 MiB) | 1.68 ms (bchef-b64: 1.10 ms) | uutils base64: 14.78 ms | — | 8.82× faster | — |
+| Base64 Decode (4 MiB) | 7.95 ms | uutils base64 -d: 22.77 ms | — | 2.86× faster | — |
+| Base32 Encode (4 MiB) | 7.83 ms | uutils base32: 16.99 ms | — | 2.17× faster | — |
+| SHA-256 (4 MiB) | 5.93 ms (bchef-hash: 12.56 ms) | uutils sha256sum: 10.77 ms | GNU sha256sum: 6.80 ms | 1.82× faster | 1.15× faster |
+| SHA-1 (4 MiB) | 7.20 ms | uutils sha1sum: 15.85 ms | GNU sha1sum: 5.38 ms | 2.20× faster | 1.34× slower |
+| SHA-512 (4 MiB) | 24.38 ms | uutils sha512sum: 9.06 ms | GNU sha512sum: 17.88 ms | 2.69× slower | 1.36× slower |
+| MD5 (4 MiB) | 10.12 ms | uutils md5sum: 13.00 ms | GNU md5sum: 11.98 ms | 1.28× faster | 1.18× faster |
+| BLAKE2b (4 MiB) | 22.90 ms | uutils b2sum: 8.59 ms | — | 2.67× slower | — |
+| BLAKE3 (4 MiB) | 5.90 ms (bchef-hash: 4.65 ms) | b3sum (1T): 5.57 ms / (MT): 3.57 ms | — | 1.06× slower | — |
+| JSON Minify (~2 MiB) | 11.31 ms (bchef-json: 12.58 ms) | jaq -c .: 55.04 ms | jq -c .: 128.82 ms | 4.87× faster | 11.39× faster |
+| Regex Match (4 MiB) | 10.54 ms | rg -o: 19.78 ms | — | 1.88× faster | — |
+| Hex Dump (1 MiB) | 5.61 ms | uutils od: 158.56 ms | GNU od: 115.19 ms | 28.28× faster | 20.55× faster |
+| Gzip -6 Compress (4 MiB) | 12.67 ms (bchef-gz: 16.26 ms) | — | gzip -6: 14.43 ms | — | 1.14× faster |
+| Gunzip Decompress (4 MiB) | 3.10 ms (bchef-gz: 2.29 ms) | — | gzip -dc: 2.22 ms | — | 1.40× slower |
+| Zstd Compress (4 MiB) | 4.08 ms | — | zstd -c: 7.70 ms | — | 1.89× faster |
+| Zstd Decompress (4 MiB) | 5.72 ms | — | zstd -dc: 7.31 ms | — | 1.28× faster |
+| Base64 Encode (32 MiB) | 9.53 ms | uutils base64: 31.85 ms | — | 3.34× faster | — |
+| Gunzip Decompress (32 MiB) | 7.07 ms | — | gzip -dc: 6.83 ms | — | 1.04× slower |
+
+## Windows x64 vs Rust
+_windows-latest · AMD EPYC 7763 (4 cores) · Blood 0.0.26 · hyperfine 2.0.0 · uutils/coreutils 0.13.0 · jaq 3.2.0 · b3sum 1.8.9 · ripgrep 16.0.0_
+| Workload | bchef.exe (Blood) | Rust | C / OS | vs Rust | vs C / OS |
+| --- | --- | --- | --- | --- | --- |
+| Base64 Encode (4 MiB) | 8.83 ms (bchef-b64: 8.47 ms) | uutils base64: 18.87 ms | — | 2.14× faster | — |
+| Base64 Decode (4 MiB) | 14.28 ms | uutils base64 -d: 34.11 ms | — | 2.39× faster | — |
+| Base32 Encode (4 MiB) | 9.01 ms | uutils base32: 20.90 ms | — | 2.32× faster | — |
+| SHA-256 (4 MiB) | 10.85 ms (bchef-hash: 11.10 ms) | uutils sha256sum: 18.51 ms | — | 1.71× faster | — |
+| SHA-1 (4 MiB) | 10.32 ms | uutils sha1sum: 18.14 ms | — | 1.76× faster | — |
+| SHA-512 (4 MiB) | 15.05 ms | uutils sha512sum: 23.47 ms | — | 1.56× faster | — |
+| MD5 (4 MiB) | 15.70 ms | uutils md5sum: 22.03 ms | — | 1.40× faster | — |
+| BLAKE2b (4 MiB) | 13.32 ms | uutils b2sum: 20.48 ms | — | 1.54× faster | — |
+| BLAKE3 (4 MiB) | 9.70 ms (bchef-hash: 9.36 ms) | b3sum (1T): 11.82 ms / (MT): 11.16 ms | — | 1.22× faster | — |
+| JSON Minify (~2 MiB) | 16.43 ms (bchef-json: 16.55 ms) | jaq -c .: 73.20 ms | jq -c .: 1770.20 ms | 4.46× faster | 107.77× faster |
+| Regex Match (4 MiB) | 14.40 ms | rg -o: 65.82 ms | — | 4.57× faster | — |
+| Hex Dump (1 MiB) | 11.75 ms | uutils od: 280.26 ms | — | 23.85× faster | — |
+| Gzip -6 Compress (4 MiB) | 19.27 ms (bchef-gz: 19.42 ms) | — | — | — | — |
+| Gunzip Decompress (4 MiB) | 10.75 ms (bchef-gz: 9.05 ms) | — | — | — | — |
+| Base64 Encode (32 MiB) | 15.27 ms | uutils base64: 47.78 ms | — | 3.13× faster | — |
+
+## Startup Latency, Peak RSS & 32 MiB Scaling
+| Measurement | bchef / Standalone | Linux Alternative | Notes |
+| --- | --- | --- | --- |
+| Empty-input startup | bchef: 780.6 µs / bchef-b64: 3.3 ms | base64: 860.8 µs / jq: 2.2 ms / python3: 13.1 ms | Starts 16.8× faster than python3 |
+| Peak RSS (4 MiB Base64) | bchef: 11.30 MiB / bchef-b64: 11.73 MiB | base64 -w0: 11.73 MiB | Streaming 192 KiB chunks |
+| Peak RSS (~2 MiB JSON) | bchef json-minify: 11.73 MiB | jq -c .: 23.36 MiB | 2× lower RSS than jq |
+| Peak RSS (32 MiB Base64) | bchef: 11.73 MiB | base64 -w0: 11.73 MiB | O(1) RSS (dropped from 77.43 MiB) |
+| Base64 Encode (32 MiB) | 8.3 ms ± 0.8 ms | base64 -w0: 31.1 ms ± 0.5 ms | bchef 3.75× faster |
+| SHA-256 (32 MiB) | 87.6 ms ± 2.9 ms | sha256sum: 83.9 ms ± 1.2 ms | Within 4% of GNU C |
+| Gunzip (32 MiB) | 5.1 ms ± 0.1 ms | gzip -dc: 91.7 ms ± 2.9 ms | bchef 18.00× faster |
+
+## All 102 Operations (9 Categories)
+
+### Encoding
+
+- **To Base64** (`to_base64`): Encode bytes to Base64 (standard or URL-safe, padded or unpadded). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_base64)
+- **From Base64** (`from_base64`): Decode Base64 text into raw bytes. Lenient mode ignores whitespace. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_base64)
+- **To Base32** (`to_base32`): Encode bytes to Base32 (RFC 4648 or hex alphabet). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_base32)
+- **From Base32** (`from_base32`): Decode Base32 text into raw bytes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_base32)
+- **To Base58** (`to_base58`): Encode bytes using the Bitcoin Base58 alphabet. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_base58)
+- **From Base58** (`from_base58`): Decode Bitcoin Base58 text into raw bytes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_base58)
+- **To Hex** (`to_hex`): Encode bytes as hexadecimal with optional case and delimiter. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_hex)
+- **From Hex** (`from_hex`): Decode hex bytes (strips whitespace, ':', '-', ',', and 0x). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_hex)
+- **To Hex Dump** (`hex_dump`): Format bytes as canonical offset + hex + ASCII dump. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=hex_dump)
+- **To Binary** (`to_binary`): Encode each byte as 8 binary digits. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_binary)
+- **From Binary** (`from_binary`): Decode 8-bit binary strings into raw bytes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_binary)
+- **To Charcode** (`to_charcode`): Convert bytes to hex, decimal, or octal character codes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_charcode)
+- **From Charcode** (`from_charcode`): Parse hex, decimal, or octal character codes into bytes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_charcode)
+- **URL Encode** (`url_encode`): Percent-encode bytes for URL components or query forms. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=url_encode)
+- **URL Decode** (`url_decode`): Decode percent-encoded URL components or query forms. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=url_decode)
+- **To HTML Entity** (`html_encode`): Escape &, <, >, ", and ' as HTML entities. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=html_encode)
+- **From HTML Entity** (`html_decode`): Decode named and numeric (&#...;, &#x...;) HTML entities. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=html_decode)
+- **Escape Unicode** (`escape_unicode`): Escape non-ASCII and control characters as \uXXXX sequences. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=escape_unicode)
+- **Unescape Unicode** (`unescape_unicode`): Decode \uXXXX, surrogate pairs, and standard C/JSON escapes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=unescape_unicode)
+- **To Punycode** (`punycode_encode`): Encode Unicode text using RFC 3492 Punycode. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=punycode_encode)
+- **From Punycode** (`punycode_decode`): Decode RFC 3492 Punycode back to Unicode. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=punycode_decode)
+
+### Hashing
+
+- **MD5** (`md5`): Compute MD5 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=md5)
+- **SHA-1** (`sha1`): Compute SHA-1 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha1)
+- **SHA-256** (`sha256`): Compute SHA-256 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha256)
+- **SHA-384** (`sha384`): Compute SHA-384 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha384)
+- **SHA-512** (`sha512`): Compute SHA-512 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha512)
+- **SHA3-256** (`sha3_256`): Compute SHA3-256 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha3_256)
+- **SHA3-512** (`sha3_512`): Compute SHA3-512 hex digest (unaudited pre-alpha Blood std.crypto). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sha3_512)
+- **Keccak-256** (`keccak256`): Compute Ethereum-style Keccak-256 hex digest. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=keccak256)
+- **BLAKE2b-512** (`blake2b`): Compute BLAKE2b 512-bit digest. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=blake2b)
+- **BLAKE2s-256** (`blake2s`): Compute BLAKE2s 256-bit digest. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=blake2s)
+- **BLAKE3** (`blake3`): Compute BLAKE3 256-bit digest (unaudited pre-alpha Blood std.hash). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=blake3)
+- **HMAC** (`hmac`): Compute keyed HMAC (SHA-1/256/384/512; unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=hmac)
+- **Checksum** (`checksum`): Compute CRC32, CRC32C, Adler32, FNV-1a 64, or xxHash64. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=checksum)
+
+### Compression
+
+- **Gzip** (`gzip`): Compress input bytes into a Gzip stream. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=gzip)
+- **Gunzip** (`gunzip`): Decompress a Gzip stream with a max output limit. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=gunzip)
+- **Deflate** (`deflate`): Compress with raw Deflate or Zlib wrapper. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=deflate)
+- **Inflate** (`inflate`): Decompress raw Deflate or Zlib stream. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=inflate)
+- **Zstd Compress** (`zstd_compress`): Compress input bytes using Zstandard. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=zstd_compress)
+- **Zstd Decompress** (`zstd_decompress`): Decompress a Zstandard frame. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=zstd_decompress)
+- **Brotli Compress** (`brotli_compress`): Compress input bytes using Brotli. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=brotli_compress)
+- **Brotli Decompress** (`brotli_decompress`): Decompress Brotli-compressed bytes. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=brotli_decompress)
+- **LZ4 Compress** (`lz4_compress`): Compress input bytes into an LZ4 frame. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=lz4_compress)
+- **LZ4 Decompress** (`lz4_decompress`): Decompress an LZ4 frame. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=lz4_decompress)
+- **Snappy Compress** (`snappy_compress`): Compress input bytes into a Snappy frame. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=snappy_compress)
+- **Snappy Decompress** (`snappy_decompress`): Decompress a Snappy frame. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=snappy_decompress)
+- **XZ Compress** (`xz_compress`): Compress input bytes into an XZ (LZMA2) stream. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=xz_compress)
+- **XZ Decompress** (`xz_decompress`): Decompress an XZ (LZMA2) stream. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=xz_decompress)
+
+### Data Format
+
+- **JSON Beautify** (`json_pretty`): Validate and pretty-print JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=json_pretty)
+- **JSON Minify** (`json_minify`): Validate and strip non-significant JSON whitespace. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=json_minify)
+- **JWT Decode** (`jwt_decode`): Decode a JWT header, payload, and signature hex (does not verify). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=jwt_decode)
+- **Parse URI** (`url_parse`): Break a URL into scheme, host, port, path, query params, and fragment. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=url_parse)
+- **From UNIX Timestamp** (`from_unix_timestamp`): Convert epoch seconds/ms/us/ns into UTC RFC3339. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=from_unix_timestamp)
+- **To UNIX Timestamp** (`to_unix_timestamp`): Convert RFC3339 UTC timestamp into epoch seconds/ms/us/ns. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=to_unix_timestamp)
+- **Convert Base** (`convert_base`): Convert unsigned/signed 64-bit integer between bases 2 and 36. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=convert_base)
+- **Swap Endianness** (`swap_endianness`): Reverse byte order within 2, 4, or 8-byte words. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=swap_endianness)
+- **CSV to JSON** (`csv_to_json`): Parse RFC 4180 CSV/TSV into pretty JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=csv_to_json)
+- **Markdown to HTML** (`md_to_html`): Render GitHub Flavored Markdown into sanitized HTML. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=md_to_html)
+- **Binary Info (ELF/Mach-O/PE)** (`binfmt_info`): Inspect ELF64, Mach-O 64, PE, or archive headers (or extract ASCII strings). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=binfmt_info)
+- **JSON to CSV** (`json_to_csv`): Convert a JSON array of objects into RFC 4180 CSV/TSV. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=json_to_csv)
+- **TOML to JSON** (`toml_to_json`): Parse TOML into pretty-printed JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=toml_to_json)
+- **YAML to JSON** (`yaml_to_json`): Parse YAML 1.2.2 into pretty-printed JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=yaml_to_json)
+- **CBOR to JSON** (`cbor_to_json`): Decode binary CBOR into pretty-printed JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=cbor_to_json)
+- **MessagePack to JSON** (`msgpack_to_json`): Decode binary MessagePack into pretty-printed JSON. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=msgpack_to_json)
+- **PDF Extract Text** (`pdf_text`): Extract raw text from PDF pages. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=pdf_text)
+
+### Text & Bytes
+
+- **XOR** (`xor`): Repeating-key XOR cipher (UTF-8 or hex key). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=xor)
+- **ROT13 / Caesar** (`rot13`): Rotate ASCII letters by a configurable shift (default 13). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=rot13)
+- **Reverse** (`reverse`): Reverse raw bytes or line order. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=reverse)
+- **Change Case** (`change_case`): Transform ASCII letter casing (upper, lower, title, swap). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=change_case)
+- **Sort Lines** (`sort_lines`): Sort lines ascending or descending with optional dedup. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=sort_lines)
+- **Unique Lines** (`unique_lines`): Remove duplicate lines while preserving first-seen order. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=unique_lines)
+- **Strip Whitespace** (`strip_whitespace`): Trim outer whitespace, drop blank lines, or strip all ASCII whitespace. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=strip_whitespace)
+- **Find / Replace** (`find_replace`): Literal find and replace (supports \n and \t escapes). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=find_replace)
+- **Split / Join** (`split_join`): Split text by delimiter and rejoin with another (supports \n, \t). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=split_join)
+- **Bit Shift / Rotate** (`bit_shift`): Shift or rotate every byte by 1–7 bits. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=bit_shift)
+- **Byte Stats & Entropy** (`count_stats`): Compute bytes, lines, words, printable %, and Shannon entropy. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=count_stats)
+- **Strip ANSI Codes** (`strip_ansi`): Remove terminal CSI/OSC color and control escape sequences. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=strip_ansi)
+- **Regex Extract** (`regex_match`): Extract all regex matches joined by delimiter. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=regex_match)
+- **Regex Replace** (`regex_replace`): Replace all regex matches with replacement text. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=regex_replace)
+
+### Crypto (Unaudited)
+
+- **AES-GCM Encrypt** (`aes_gcm_encrypt`): AES-128/256-GCM seal (pre-alpha unaudited std.crypto; learning/CTF only). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=aes_gcm_encrypt)
+- **AES-GCM Decrypt** (`aes_gcm_decrypt`): AES-128/256-GCM open (pre-alpha unaudited std.crypto; learning/CTF only). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=aes_gcm_decrypt)
+- **ChaCha20-Poly1305 Encrypt** (`chacha20_poly1305_encrypt`): AEAD seal (pre-alpha unaudited std.crypto; learning/CTF only). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=chacha20_poly1305_encrypt)
+- **ChaCha20-Poly1305 Decrypt** (`chacha20_poly1305_decrypt`): AEAD open (pre-alpha unaudited std.crypto; learning/CTF only). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=chacha20_poly1305_decrypt)
+- **PBKDF2-SHA256** (`pbkdf2_sha256`): Derive hex key via PBKDF2-HMAC-SHA256 (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=pbkdf2_sha256)
+- **HKDF-SHA256** (`hkdf_sha256`): Extract-and-expand hex key via HKDF-SHA256 (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=hkdf_sha256)
+- **Argon2id** (`argon2id`): Derive hex key via Argon2id (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=argon2id)
+- **Ed25519 Public Key** (`ed25519_public`): Derive Ed25519 public key hex from 32-byte seed hex (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=ed25519_public)
+- **Ed25519 Sign** (`ed25519_sign`): Sign input bytes with Ed25519 seed hex (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=ed25519_sign)
+- **Ed25519 Verify** (`ed25519_verify`): Verify Ed25519 signature over input bytes (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=ed25519_verify)
+- **X25519 Public Key** (`x25519_public`): Derive X25519 public key hex from 32-byte secret hex (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=x25519_public)
+- **X25519 Shared Secret** (`x25519_shared`): Compute X25519 Diffie-Hellman shared secret hex (unaudited). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=x25519_shared)
+
+### Flow
+
+- **Fork** (`fork`): Split input by delimiter, run all following steps on each chunk, and merge. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=fork)
+- **Register** (`register`): Store current value in a named register ($$R0) for later step arguments. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=register)
+- **Label** (`label`): Mark a target position for Conditional Jump. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=label)
+- **Conditional Jump** (`conditional_jump`): Jump to a named Label if output contains (or omits) text, up to max_jumps. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=conditional_jump)
+
+### Archive
+
+- **ZIP List** (`zip_list`): List entry sizes and paths inside a ZIP archive. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=zip_list)
+- **ZIP Extract** (`zip_extract`): Extract a named entry (or the first file) from a ZIP archive. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=zip_extract)
+- **TAR List** (`tar_list`): List entry sizes and paths inside a TAR archive. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=tar_list)
+- **TAR Extract** (`tar_extract`): Extract a named file (or the first file) from a TAR archive. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=tar_extract)
+
+### Media
+
+- **Mermaid to SVG** (`mermaid_to_svg`): Render Mermaid diagrams into standalone SVG (viewable in Preview tab). — [Try](https://xsavikx.github.io/bloodychef/app/#demo=mermaid_to_svg)
+- **Color Convert** (`color_convert`): Parse hex, rgb(), or oklch() colors into hex and RGB components. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=color_convert)
+- **Image Info** (`image_info`): Inspect PNG/JPEG/GIF/WebP/BMP/QOI dimensions, format, and channels. — [Try](https://xsavikx.github.io/bloodychef/app/#demo=image_info)

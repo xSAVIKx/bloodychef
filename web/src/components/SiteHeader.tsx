@@ -92,7 +92,11 @@ export function SiteHeader({ active }: SiteHeaderProps) {
   ];
 
   return (
-    <header ref={headerRef} class={`site-header${wide ? " is-wide" : ""}`}>
+    <>
+      <a href="#main-content" class="skip-link">
+        Skip to main content
+      </a>
+      <header ref={headerRef} class={`site-header${wide ? " is-wide" : ""}`}>
       <div ref={innerRef} class="header-inner">
         <a class="site-brand" href={pageUrl("")}>
           <span class="site-brand-mark" aria-hidden="true">BC</span>
@@ -171,5 +175,6 @@ export function SiteHeader({ active }: SiteHeaderProps) {
         </div>
       </div>
     </header>
+    </>
   );
 }
