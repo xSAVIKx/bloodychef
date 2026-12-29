@@ -66,10 +66,6 @@ export function DocsPage() {
                 code={`curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh`}
               />
               <CodeBlock
-                label="Install — Homebrew (macOS arm64 / Linux x86_64)"
-                code={`brew install xsavikx/tap/bloodychef`}
-              />
-              <CodeBlock
                 label="Install — Windows x86_64 (PowerShell)"
                 code={`irm https://xsavikx.github.io/bloodychef/install.ps1 | iex`}
               />

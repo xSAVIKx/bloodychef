@@ -27,10 +27,7 @@ BloodyChef implements **102 operations across 9 categories** (Encoding, Hashing,
 # Shell installer (Linux x86_64 / macOS arm64, SHA-256 verified)
 curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh
 
-# Homebrew (macOS arm64 / Linux x86_64)
-brew install xsavikx/tap/bloodychef
-
-# Windows x86_64 (PowerShell)
+# Windows x86_64 (PowerShell, SHA-256 verified)
 # irm https://xsavikx.github.io/bloodychef/install.ps1 | iex
 
 echo -n '{"a":1,"b":[2,3]}' | bchef bake "gzip | to_base64"

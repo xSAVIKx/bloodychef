@@ -127,11 +127,6 @@ jobs:
   release:
     needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-      version: ${{ steps.meta.outputs.version }}
-      sha_linux: ${{ steps.meta.outputs.sha_linux }}
-      sha_macos: ${{ steps.meta.outputs.sha_macos }}
     steps:
       - uses: actions/checkout@v4
 
@@ -145,7 +140,6 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION="${TAG#v}"
           cd release-assets
           sha256sum \
             bloodychef-linux-x86_64.tar.gz \
@@ -154,14 +148,7 @@ jobs:
             bloodychef-wasm.tar.gz \
             > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          SHA_LINUX="$(grep 'bloodychef-linux-x86_64.tar.gz' SHA256SUMS.txt | awk '{print $1}')"
-          SHA_MACOS="$(grep 'bloodychef-macos-arm64.tar.gz' SHA256SUMS.txt | awk '{print $1}')"
-          {
-            echo "tag=$TAG"
-            echo "version=$VERSION"
-            echo "sha_linux=$SHA_LINUX"
-            echo "sha_macos=$SHA_MACOS"
-          } >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         env:
@@ -172,17 +159,12 @@ jobs:
           NOTES=$(cat <<'EOF'
           ### Quick Install
 
-          **Homebrew (macOS arm64 / Linux x86_64):**
-          ```sh
-          brew install xsavikx/tap/bloodychef
-          ```
-
-          **Shell installer (Linux x86_64 / macOS arm64):**
+          **Shell installer (Linux x86_64 / macOS arm64, SHA-256 verified):**
           ```sh
           curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh
           ```
 
-          **Windows (PowerShell):**
+          **Windows x86_64 (PowerShell, SHA-256 verified):**
           ```powershell
           irm https://xsavikx.github.io/bloodychef/install.ps1 | iex
           ```
@@ -205,69 +187,3 @@ jobs:
         with:
           name: release-checksums
           path: release-assets/SHA256SUMS.txt
-
-  update-homebrew-tap:
-    needs: [release]
-    if: ${{ needs.release.outputs.version != '' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: xSAVIKx/homebrew-tap
-          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-          path: homebrew-tap
-
-      - name: Update Formula/bloodychef.rb
-        env:
-          TAG: ${{ needs.release.outputs.tag }}
-          VERSION: ${{ needs.release.outputs.version }}
-          SHA_LINUX: ${{ needs.release.outputs.sha_linux }}
-          SHA_MACOS: ${{ needs.release.outputs.sha_macos }}
-        run: |
-          set -euo pipefail
-          cd homebrew-tap
-          mkdir -p Formula
-          cat > Formula/bloodychef.rb <<EOF
-          class Bloodychef < Formula
-            desc "Fast, CyberChef-inspired data transformation CLI built in pure Blood"
-            homepage "https://xsavikx.github.io/bloodychef/"
-            version "${VERSION}"
-            license "MIT"
-
-            on_macos do
-              on_arm do
-                url "https://github.com/xSAVIKx/bloodychef/releases/download/${TAG}/bloodychef-macos-arm64.tar.gz"
-                sha256 "${SHA_MACOS}"
-              end
-            end
-
-            on_linux do
-              on_intel do
-                url "https://github.com/xSAVIKx/bloodychef/releases/download/${TAG}/bloodychef-linux-x86_64.tar.gz"
-                sha256 "${SHA_LINUX}"
-              end
-            end
-
-            def install
-              bin.install "bchef"
-              bin.install "bchef-b64"
-              bin.install "bchef-hash"
-              bin.install "bchef-gz"
-              bin.install "bchef-json"
-            end
-
-            test do
-              assert_equal "SGVsbG8sIEJsb29kIQ==", pipe_output("#{bin}/bchef to-base64", "Hello, Blood!").strip
-              assert_equal "SGVsbG8sIEJsb29kIQ==", pipe_output("#{bin}/bchef-b64", "Hello, Blood!").strip
-            end
-          end
-          EOF
-          ruby -c Formula/bloodychef.rb
-          if git diff --quiet Formula/bloodychef.rb && [ -z "$(git status --porcelain Formula/bloodychef.rb)" ]; then
-            echo "Formula already up to date for ${TAG}."
-            exit 0
-          fi
-          git add Formula/bloodychef.rb
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Update bloodychef to ${TAG}"
-          git push origin HEAD:main

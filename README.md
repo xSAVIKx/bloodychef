@@ -17,11 +17,6 @@ See [PLAN.md](PLAN.md) for architecture and roadmap. Licensed under [MIT](LICENS
 curl -fsSL https://xsavikx.github.io/bloodychef/install.sh | sh
 ```
 
-**Homebrew (`macOS arm64` / `Linux x86_64`):**
-```sh
-brew install xsavikx/tap/bloodychef
-```
-
 **Windows (`x86_64`, PowerShell, SHA-256 verified):**
 ```powershell
 irm https://xsavikx.github.io/bloodychef/install.ps1 | iex
