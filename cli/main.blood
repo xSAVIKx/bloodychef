@@ -256,6 +256,70 @@ fn try_stream_hash(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option
     .Some(0)
 }
 
+fn try_stream_checksum(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "checksum" {
+        return .None
+    }
+    let alg = std.text.ascii_lower_str(bloodychef.core.arg_str(op_args, "alg", "crc32").trim())
+    if alg != "fnv1a64" && alg != "xxh64" {
+        return .None
+    }
+    let case = bloodychef.core.parse_hex_case(bloodychef.core.arg_str(op_args, "case", "lower")) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: ${e.message}")
+            return .Some(1)
+        }
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let buf = std.bytes.Bytes.with_capacity(262144)
+    let val: u64 = if alg == "fnv1a64" {
+        let h = std.hash.Fnv64.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        h.finish()
+    } else {
+        let h = std.hash.Xxh64.new(0)
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        h.finish()
+    }
+    let out_bytes = bloodychef.core.encode_u64_hex(val, 16, case)
+    write_output(out_path, out_bytes) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+            return .Some(1)
+        }
+    }
+    .Some(0)
+}
+
 fn try_stream_compress(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
     if !can_stream_io(in_path, out_path) {
         return .None
@@ -872,6 +936,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         k += 1
     }
     if try_stream_hash(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_checksum(op_id, op_args, in_path, out_path) is .Some(rc) {
         return rc
     }
     if try_stream_compress(op_id, op_args, in_path, out_path) is .Some(rc) {
