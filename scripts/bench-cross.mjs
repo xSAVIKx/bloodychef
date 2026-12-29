@@ -383,11 +383,13 @@ try {
     return `${(bSec / otherSec).toFixed(2)}× slower`;
   };
 
+  let ranCount = 0;
   for (const m of matchups) {
     const active = m.tools.filter(Boolean);
     if (active.length < 2) continue;
     const jsonPath = path.join(tmp, `res-${m.name.replace(/[^a-z0-9]+/gi, "_")}.json`);
     const hfArgs = [
+      "--shell=default",
       "--warmup",
       String(m.warmup),
       "--runs",
@@ -439,6 +441,12 @@ try {
     lines.push(
       `| ${m.name} | ${bloodCell} | ${rustCell} | ${cCell} | ${fmtRatio(bSec, rSec)} | ${fmtRatio(bSec, cSec)} |`,
     );
+    ranCount += 1;
+  }
+
+  if (ranCount === 0) {
+    console.error("ERROR: no benchmark matchups succeeded!");
+    process.exit(1);
   }
 
   const md = lines.join("\n") + "\n";
