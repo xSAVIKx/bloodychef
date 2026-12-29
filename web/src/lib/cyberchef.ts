@@ -9,6 +9,7 @@ export interface CyberChefOp {
 }
 
 const CYBERCHEF_TO_BLOOD: Record<string, string> = {
+  // Encoding (21)
   "to base64": "to_base64",
   "from base64": "from_base64",
   "to base32": "to_base32",
@@ -30,47 +31,135 @@ const CYBERCHEF_TO_BLOOD: Record<string, string> = {
   "unescape unicode characters": "unescape_unicode",
   "to punycode": "punycode_encode",
   "from punycode": "punycode_decode",
+  // Hashing (13)
   md5: "md5",
-  "sha1": "sha1",
+  sha1: "sha1",
   "sha-1": "sha1",
-  "sha2": "sha256",
+  sha2: "sha256",
   "sha-256": "sha256",
   "sha-384": "sha384",
   "sha-512": "sha512",
-  "sha3": "sha3_256",
-  "keccak": "keccak256",
-  "blake2b": "blake2b",
-  "blake2s": "blake2s",
-  "hmac": "hmac",
-  "gzip": "gzip",
-  "gunzip": "gunzip",
+  sha3: "sha3_256",
+  "sha3-256": "sha3_256",
+  "sha3-512": "sha3_512",
+  keccak: "keccak256",
+  "keccak-256": "keccak256",
+  blake2b: "blake2b",
+  blake2s: "blake2s",
+  blake3: "blake3",
+  hmac: "hmac",
+  "crc-32 checksum": "checksum",
+  "crc32 checksum": "checksum",
+  "crc-32c checksum": "checksum",
+  "adler-32 checksum": "checksum",
+  "fnv-1a": "checksum",
+  xxhash: "checksum",
+  checksum: "checksum",
+  // Compression (14)
+  gzip: "gzip",
+  gunzip: "gunzip",
   "raw deflate": "deflate",
   "raw inflate": "inflate",
   "zlib deflate": "deflate",
   "zlib inflate": "inflate",
+  "brotli compress": "brotli_compress",
+  "brotli decompress": "brotli_decompress",
+  brotli: "brotli_compress",
+  "zstd compress": "zstd_compress",
+  "zstd decompress": "zstd_decompress",
+  zstd: "zstd_compress",
+  "lz4 compress": "lz4_compress",
+  "lz4 decompress": "lz4_decompress",
+  lz4: "lz4_compress",
+  "snappy compress": "snappy_compress",
+  "snappy decompress": "snappy_decompress",
+  snappy: "snappy_compress",
+  "xz compress": "xz_compress",
+  "xz decompress": "xz_decompress",
+  xz: "xz_compress",
+  // Data Format (17)
   "json beautify": "json_pretty",
   "json minify": "json_minify",
+  "json to csv": "json_to_csv",
+  "csv to json": "csv_to_json",
+  "toml to json": "toml_to_json",
+  "yaml to json": "yaml_to_json",
+  "cbor decode": "cbor_to_json",
+  "cbor to json": "cbor_to_json",
+  "msgpack decode": "msgpack_to_json",
+  "msgpack to json": "msgpack_to_json",
+  "markdown to html": "md_to_html",
+  "extract text from pdf": "pdf_text",
+  "pdf text": "pdf_text",
+  "binary info": "binfmt_info",
+  "elf info": "binfmt_info",
   "jwt decode": "jwt_decode",
   "parse uri": "url_parse",
   "from unix timestamp": "from_unix_timestamp",
   "to unix timestamp": "to_unix_timestamp",
-  "to upper case": "change_case",
-  "to lower case": "change_case",
-  "reverse": "reverse",
-  "sort": "sort_lines",
-  "unique": "unique_lines",
-  "rot13": "rot13",
-  "xor": "xor",
-  "find / replace": "find_replace",
-  "strip ansi codes": "strip_ansi",
-  "fork": "fork",
-  "regular expression": "regex_match",
-  "swap endianness": "swap_endianness",
   "from base": "convert_base",
   "to base": "convert_base",
+  "swap endianness": "swap_endianness",
+  // Text & Bytes (14)
+  xor: "xor",
+  rot13: "rot13",
+  reverse: "reverse",
+  "to upper case": "change_case",
+  "to lower case": "change_case",
+  "to title case": "change_case",
+  "swap case": "change_case",
+  "change case": "change_case",
+  sort: "sort_lines",
+  unique: "unique_lines",
+  "remove whitespace": "strip_whitespace",
+  "strip whitespace": "strip_whitespace",
+  "find / replace": "find_replace",
+  split: "split_join",
+  join: "split_join",
+  "bit shift left": "bit_shift",
+  "bit shift right": "bit_shift",
+  "rotate left": "bit_shift",
+  "rotate right": "bit_shift",
+  entropy: "count_stats",
+  "frequency distribution": "count_stats",
+  "strip ansi codes": "strip_ansi",
+  "regular expression": "regex_match",
+  "regular expression replace": "regex_replace",
+  // Archive (4)
+  "zip list": "zip_list",
+  unzip: "zip_extract",
+  "tar list": "tar_list",
+  untar: "tar_extract",
+  // Media (3)
+  "mermaid to svg": "mermaid_to_svg",
+  mermaid: "mermaid_to_svg",
+  "color convert": "color_convert",
+  "image info": "image_info",
+  "render image": "image_info",
+  // Crypto (12)
+  "aes encrypt": "aes_gcm_encrypt",
+  "aes decrypt": "aes_gcm_decrypt",
+  "chacha20-poly1305 encrypt": "chacha20_poly1305_encrypt",
+  "chacha20-poly1305 decrypt": "chacha20_poly1305_decrypt",
+  chacha20: "chacha20_poly1305_encrypt",
+  pbkdf2: "pbkdf2_sha256",
+  hkdf: "hkdf_sha256",
+  argon2: "argon2id",
+  argon2id: "argon2id",
+  "ed25519 public key": "ed25519_public",
+  "ed25519 sign": "ed25519_sign",
+  "ed25519 verify": "ed25519_verify",
+  "x25519 public key": "x25519_public",
+  "x25519 shared secret": "x25519_shared",
+  // Flow (4)
+  fork: "fork",
+  register: "register",
+  label: "label",
+  "conditional jump": "conditional_jump",
 };
 
 const BLOOD_TO_CYBERCHEF: Record<string, string> = {
+  // Encoding (21)
   to_base64: "To Base64",
   from_base64: "From Base64",
   to_base32: "To Base32",
@@ -92,6 +181,7 @@ const BLOOD_TO_CYBERCHEF: Record<string, string> = {
   unescape_unicode: "Unescape Unicode Characters",
   punycode_encode: "To Punycode",
   punycode_decode: "From Punycode",
+  // Hashing (13)
   md5: "MD5",
   sha1: "SHA1",
   sha256: "SHA2",
@@ -102,28 +192,143 @@ const BLOOD_TO_CYBERCHEF: Record<string, string> = {
   keccak256: "Keccak",
   blake2b: "BLAKE2b",
   blake2s: "BLAKE2s",
+  blake3: "BLAKE3",
   hmac: "HMAC",
+  checksum: "CRC-32 Checksum",
+  // Compression (14)
   gzip: "Gzip",
   gunzip: "Gunzip",
   deflate: "Raw Deflate",
   inflate: "Raw Inflate",
+  zstd_compress: "Zstd Compress",
+  zstd_decompress: "Zstd Decompress",
+  brotli_compress: "Brotli Compress",
+  brotli_decompress: "Brotli Decompress",
+  lz4_compress: "LZ4 Compress",
+  lz4_decompress: "LZ4 Decompress",
+  snappy_compress: "Snappy Compress",
+  snappy_decompress: "Snappy Decompress",
+  xz_compress: "XZ Compress",
+  xz_decompress: "XZ Decompress",
+  // Data Format (17)
   json_pretty: "JSON Beautify",
   json_minify: "JSON Minify",
+  json_to_csv: "JSON to CSV",
+  csv_to_json: "CSV to JSON",
+  toml_to_json: "TOML to JSON",
+  yaml_to_json: "YAML to JSON",
+  cbor_to_json: "CBOR to JSON",
+  msgpack_to_json: "MessagePack Decode",
+  md_to_html: "Markdown to HTML",
+  pdf_text: "Extract Text from PDF",
+  binfmt_info: "Binary Info",
   jwt_decode: "JWT Decode",
   url_parse: "Parse URI",
   from_unix_timestamp: "From UNIX Timestamp",
   to_unix_timestamp: "To UNIX Timestamp",
+  convert_base: "To Base",
+  swap_endianness: "Swap endianness",
+  // Text & Bytes (14)
+  xor: "XOR",
+  rot13: "ROT13",
   reverse: "Reverse",
+  change_case: "Change Case",
   sort_lines: "Sort",
   unique_lines: "Unique",
-  rot13: "ROT13",
-  xor: "XOR",
+  strip_whitespace: "Remove Whitespace",
   find_replace: "Find / Replace",
+  split_join: "Split",
+  bit_shift: "Bit shift left",
+  count_stats: "Entropy",
   strip_ansi: "Strip ANSI Codes",
-  fork: "Fork",
   regex_match: "Regular expression",
-  swap_endianness: "Swap endianness",
+  regex_replace: "Regular expression replace",
+  // Archive (4)
+  zip_list: "ZIP List",
+  zip_extract: "Unzip",
+  tar_list: "TAR List",
+  tar_extract: "Untar",
+  // Media (3)
+  mermaid_to_svg: "Mermaid to SVG",
+  color_convert: "Color Convert",
+  image_info: "Image Info",
+  // Crypto (12)
+  aes_gcm_encrypt: "AES Encrypt",
+  aes_gcm_decrypt: "AES Decrypt",
+  chacha20_poly1305_encrypt: "ChaCha20-Poly1305 Encrypt",
+  chacha20_poly1305_decrypt: "ChaCha20-Poly1305 Decrypt",
+  pbkdf2_sha256: "PBKDF2",
+  hkdf_sha256: "HKDF",
+  argon2id: "Argon2id",
+  ed25519_public: "Ed25519 Public Key",
+  ed25519_sign: "Ed25519 Sign",
+  ed25519_verify: "Ed25519 Verify",
+  x25519_public: "X25519 Public Key",
+  x25519_shared: "X25519 Shared Secret",
+  // Flow (4)
+  fork: "Fork",
+  register: "Register",
+  label: "Label",
+  conditional_jump: "Conditional Jump",
 };
+
+export function hasCyberChefMapping(opId: string): boolean {
+  return opId in BLOOD_TO_CYBERCHEF;
+}
+
+function setArg(args: Array<{ key: string; value: string }>, key: string, value: string): void {
+  const existing = args.find((a) => a.key === key);
+  if (existing) existing.value = value;
+  else args.push({ key, value });
+}
+
+function normalizeCyberChefOp(
+  rawName: string,
+  argHint: string,
+  rawArgs: unknown[] | undefined,
+  catalogById: Map<string, OpMeta>,
+): { op: string; args: Array<{ key: string; value: string }> } | null {
+  const lower = rawName.trim().toLowerCase();
+  let mapped = CYBERCHEF_TO_BLOOD[lower];
+  if (!mapped && catalogById.has(lower.replace(/\s+/g, "_"))) {
+    mapped = lower.replace(/\s+/g, "_");
+  }
+  if (!mapped) return null;
+
+  const firstStr = Array.isArray(rawArgs) && typeof rawArgs[0] === "string" ? rawArgs[0] : argHint;
+  if (lower === "sha2") {
+    if (firstStr.includes("384")) mapped = "sha384";
+    else if (firstStr.includes("512")) mapped = "sha512";
+    else mapped = "sha256";
+  } else if (lower === "sha3") {
+    if (firstStr.includes("512")) mapped = "sha3_512";
+    else mapped = "sha3_256";
+  }
+
+  const meta = catalogById.get(mapped);
+  const args = (meta?.args ?? []).map((spec) => ({
+    key: spec.name,
+    value: spec.default_val,
+  }));
+
+  if (lower === "to upper case") setArg(args, "mode", "upper");
+  else if (lower === "to lower case") setArg(args, "mode", "lower");
+  else if (lower === "to title case") setArg(args, "mode", "title");
+  else if (lower === "swap case") setArg(args, "mode", "swap");
+  else if (lower === "zlib deflate" || lower === "zlib inflate") setArg(args, "format", "zlib");
+  else if (lower === "crc-32 checksum" || lower === "crc32 checksum") setArg(args, "alg", "crc32");
+  else if (lower === "crc-32c checksum") setArg(args, "alg", "crc32c");
+  else if (lower === "adler-32 checksum") setArg(args, "alg", "adler32");
+  else if (lower === "fnv-1a") setArg(args, "alg", "fnv1a64");
+  else if (lower === "xxhash") setArg(args, "alg", "xxh64");
+  else if (lower === "bit shift left") setArg(args, "mode", "left");
+  else if (lower === "bit shift right") setArg(args, "mode", "right");
+  else if (lower === "rotate left") setArg(args, "mode", "rol");
+  else if (lower === "rotate right") setArg(args, "mode", "ror");
+  else if (lower === "remove whitespace") setArg(args, "mode", "all");
+
+  return { op: mapped, args };
+}
 
 export function toCliPipeline(steps: RecipeStep[]): string {
   return steps
@@ -187,39 +392,17 @@ export function importRecipeJson(
   if (Array.isArray(parsed)) {
     for (const item of parsed as CyberChefOp[]) {
       if (!item || typeof item.op !== "string") continue;
-      const lower = item.op.trim().toLowerCase();
-      let mapped = CYBERCHEF_TO_BLOOD[lower];
-      if (!mapped && catalogById.has(lower.replace(/\s+/g, "_"))) {
-        mapped = lower.replace(/\s+/g, "_");
-      }
-      if (!mapped) {
+      const normalized = normalizeCyberChefOp(item.op, "", item.args, catalogById);
+      if (!normalized) {
         unmapped.push(item.op);
         continue;
       }
-      const meta = catalogById.get(mapped);
-      const args = (meta?.args ?? []).map((spec) => ({
-        key: spec.name,
-        value: spec.default_val,
-      }));
-      if (lower === "to upper case") {
-        args.splice(0, args.length, { key: "mode", value: "upper" });
-      } else if (lower === "to lower case") {
-        args.splice(0, args.length, { key: "mode", value: "lower" });
-      } else if (lower === "zlib deflate" || lower === "zlib inflate") {
-        const f = args.find((a) => a.key === "format");
-        if (f) f.value = "zlib";
-      } else if (lower === "sha2" && Array.isArray(item.args) && typeof item.args[0] === "string") {
-        const size = item.args[0];
-        if (size === "384") mapped = "sha384";
-        else if (size === "512") mapped = "sha512";
-        else mapped = "sha256";
-      }
       steps.push({
         uid: nextStepUid(),
-        op: mapped,
+        op: normalized.op,
         enabled: !item.disabled,
         breakpoint: Boolean(item.breakpoint),
-        args,
+        args: normalized.args,
       });
     }
     return { steps, unmapped };
@@ -251,35 +434,17 @@ export function importCyberChefUrl(
   let m: RegExpExecArray | null;
   while ((m = re.exec(recipeSpec)) !== null) {
     const rawName = decodeURIComponent(m[1]).replace(/_/g, " ").trim();
-    const lower = rawName.toLowerCase();
-    let mapped = CYBERCHEF_TO_BLOOD[lower];
-    if (!mapped && catalogById.has(lower.replace(/\s+/g, "_"))) {
-      mapped = lower.replace(/\s+/g, "_");
-    }
-    if (!mapped) {
+    const normalized = normalizeCyberChefOp(rawName, m[2], undefined, catalogById);
+    if (!normalized) {
       unmapped.push(rawName);
       continue;
     }
-    const meta = catalogById.get(mapped);
-    const args = (meta?.args ?? []).map((spec) => ({
-      key: spec.name,
-      value: spec.default_val,
-    }));
-    if (lower === "to upper case") {
-      args.splice(0, args.length, { key: "mode", value: "upper" });
-    } else if (lower === "to lower case") {
-      args.splice(0, args.length, { key: "mode", value: "lower" });
-    } else if (lower === "sha2") {
-      if (m[2].includes("512")) mapped = "sha512";
-      else if (m[2].includes("384")) mapped = "sha384";
-      else mapped = "sha256";
-    }
     steps.push({
       uid: nextStepUid(),
-      op: mapped,
+      op: normalized.op,
       enabled: true,
       breakpoint: false,
-      args,
+      args: normalized.args,
     });
   }
 
