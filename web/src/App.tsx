@@ -127,6 +127,7 @@ export function App() {
   const [inspectStep, setInspectStep] = useState(-1);
 
   const [result, setResult] = useState<BakeResult | null>(null);
+  const [wallDurationUs, setWallDurationUs] = useState<number | null>(null);
   const [magic, setMagic] = useState<MagicSuggestion[]>([]);
   const [baking, setBaking] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -203,9 +204,14 @@ export function App() {
     if (!client || !ready) return;
     const seq = ++bakeSeqRef.current;
     setBaking(true);
+    const t0 = performance.now();
     try {
       const res = await client.bake(toWireRecipe(steps, inspectStep), inputBytes);
-      if (seq === bakeSeqRef.current) setResult(res);
+      if (seq === bakeSeqRef.current) {
+        const elapsedUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
+        setWallDurationUs(elapsedUs);
+        setResult(res);
+      }
     } catch (err) {
       if (seq === bakeSeqRef.current) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -518,7 +524,8 @@ export function App() {
     showToast("Output moved to Input");
   }, [result, showToast]);
 
-  const lastDurationUs = result?.meta.total_duration_us ?? null;
+  const lastDurationUs =
+    result && result.meta.total_duration_us > 0 ? result.meta.total_duration_us : wallDurationUs;
   const lastOk = result?.meta.ok ?? null;
 
   return (
