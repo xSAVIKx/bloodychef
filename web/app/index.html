@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-root="../">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem("color-scheme");
+        if (s === "light" || s === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (_) {}
+    </script>
+    <meta name="theme-color" content="#b91c1c" />
+    <meta
+      name="description"
+      content="Interactive BloodyChef Workbench: 102 data transformation operations running locally in Blood WebAssembly with offline PWA support."
+    />
+    <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="../manifest.webmanifest" />
+    <title>BloodyChef Workbench — Fast Blood WASM Demo</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/entries/app.tsx"></script>
+  </body>
+</html>

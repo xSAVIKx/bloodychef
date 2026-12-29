@@ -1,0 +1,224 @@
+import { useMemo, useState } from "preact/hooks";
+import { CodeBlock } from "../components/CodeBlock";
+import { SiteFooter } from "../components/SiteFooter";
+import { SiteHeader } from "../components/SiteHeader";
+import { OP_CATEGORIES, OPS_CATALOG } from "../lib/opsCatalog";
+import { pageUrl } from "../lib/paths";
+import { encodeRecipeHash, nextStepUid } from "../lib/storage";
+
+function tryOpHref(opId: string): string {
+  const hash = encodeRecipeHash([
+    { uid: nextStepUid(), op: opId, enabled: true, breakpoint: false, args: [] },
+  ]);
+  return `${pageUrl("app/")}${hash}`;
+}
+
+export function DocsPage() {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("All");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return OPS_CATALOG.filter((op) => {
+      if (category !== "All" && op.category !== category) return false;
+      if (!q) return true;
+      return (
+        op.id.toLowerCase().includes(q) ||
+        op.name.toLowerCase().includes(q) ||
+        op.description.toLowerCase().includes(q) ||
+        op.category.toLowerCase().includes(q)
+      );
+    });
+  }, [query, category]);
+
+  return (
+    <>
+      <SiteHeader active="docs" />
+      <main class="page-main container">
+        <section class="hero">
+          <span class="hero-eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true" />
+            <span>CLI · Standalone Binaries · Architecture · 102 Operations</span>
+          </span>
+          <h1 class="hero-title">Documentation</h1>
+          <p class="hero-lead">
+            Everything you need to run BloodyChef as a native CLI, build standalone single-op binaries,
+            import/export CyberChef recipes, or browse all 102 pure Blood operations.
+          </p>
+        </section>
+
+        <div class="docs-grid">
+          <nav class="docs-toc" aria-label="On this page">
+            <p class="docs-toc-label">On this page</p>
+            <ul>
+              <li><a href="#quickstart">Quick Start</a></li>
+              <li><a href="#cli">CLI &amp; Standalone Tools</a></li>
+              <li><a href="#architecture">Architecture</a></li>
+              <li><a href="#interop">CyberChef Interop</a></li>
+              <li><a href="#operations">102 Operations Catalog</a></li>
+            </ul>
+          </nav>
+
+          <div class="docs-content">
+            <section class="section-block" id="quickstart">
+              <h2 class="section-title">Quick Start</h2>
+              <p class="section-sub">
+                BloodyChef builds cleanly on Linux x86_64, macOS arm64, and Windows x86_64 with Blood <code>v0.0.26+</code>, Clang 16+, and <code>wasm-ld</code>.
+              </p>
+              <CodeBlock
+                label="Run all tests (Blood + fuzz + WASM + CLI parity + Web)"
+                code={`./scripts/test-all.sh`}
+              />
+              <CodeBlock
+                label="Build WASM & launch the local PWA dev server"
+                code={`./scripts/build-wasm.sh --dev   # or release: ./scripts/build-wasm.sh
+cd web
+bun install
+bun run dev`}
+              />
+            </section>
+
+            <section class="section-block" id="cli">
+              <h2 class="section-title">CLI &amp; Standalone Tools</h2>
+              <p class="section-sub">
+                Use the unified <code>bchef</code> binary or compile ultra-compact standalone single-op tools (183–436 KiB) for minimal startup overhead.
+              </p>
+              <CodeBlock
+                label="bchef pipeline examples"
+                code={`./scripts/build-tools.sh        # dist/bchef + bchef-{b64,hash,gz,json}
+./dist/bchef list --category Hashing
+echo -n "Hello, World!" | ./dist/bchef to-base64
+echo -n "Hello, World!" | ./dist/bchef blake3
+echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef bake --trace "gzip | to_base64"
+printf "a\\nb\\nc" | ./dist/bchef bake "fork | to_base64"
+echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
+              />
+              <div class="table-wrapper" tabindex={0} role="region" aria-label="Release artifact sizes">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Artifact</th>
+                      <th class="num-col">Raw Size</th>
+                      <th class="num-col">Gzipped</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><th>bloodychef.wasm</th><td class="num-col">4,906,261 B (4.68 MiB)</td><td class="num-col">1,767,243 B (1.69 MiB)</td><td>0 host imports, 102 ops</td></tr>
+                    <tr><th>bchef</th><td class="num-col">5.1 MiB</td><td class="num-col">—</td><td>Full Linux x86_64 CLI</td></tr>
+                    <tr><th>bchef-b64</th><td class="num-col">183 KiB</td><td class="num-col">—</td><td>Standalone Base64 encode/decode</td></tr>
+                    <tr><th>bchef-json</th><td class="num-col">205 KiB</td><td class="num-col">—</td><td>Standalone JSON minify/pretty</td></tr>
+                    <tr><th>bchef-hash</th><td class="num-col">331 KiB</td><td class="num-col">—</td><td>Standalone streaming hashes</td></tr>
+                    <tr><th>bchef-gz</th><td class="num-col">436 KiB</td><td class="num-col">—</td><td>Standalone Gzip compress/decompress</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="section-block" id="architecture">
+              <h2 class="section-title">Architecture</h2>
+              <div class="cards-grid">
+                <div class="feature-card">
+                  <span class="card-meta">0 unsafe · 0 FFI</span>
+                  <h3>Pure Blood Core</h3>
+                  <p>21 pure packages compiled directly to freestanding WASM and native binaries with zero Libc FFI and zero lint findings.</p>
+                </div>
+                <div class="feature-card">
+                  <span class="card-meta">Split ABI</span>
+                  <h3>Zero-Envelope WASM Bridge</h3>
+                  <p>The worker transfers input bytes once per edit and reads raw output bytes directly through <code>chef_bake_split</code>.</p>
+                </div>
+                <div class="feature-card">
+                  <span class="card-meta">Streaming I/O</span>
+                  <h3>O(1) Peak RSS</h3>
+                  <p>10 hashes, Base64/Base32/Hex, XOR, Gunzip, and Zstd stream in fixed chunks (~11.7 MiB RSS even on 32 MiB files).</p>
+                </div>
+                <div class="feature-card">
+                  <span class="card-meta">Offline PWA</span>
+                  <h3>Mobile-First Workbench</h3>
+                  <p>44×44px touch targets, bottom-sheet dialogs, Service Worker caching, and an empty-<code>sandbox=""</code> preview iframe.</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="section-block" id="interop">
+              <h2 class="section-title">CyberChef Interop</h2>
+              <p class="section-sub">
+                Import and export BloodyChef JSON, CyberChef JSON arrays (unsupported ops are flagged clearly),
+                CyberChef <code>#recipe=</code> URL fragments (auto-imported on load), and <code>bchef bake "..."</code> CLI strings.
+                Existing links using <code>/#recipe=...</code> automatically redirect to <code>/app/#recipe=...</code>.
+              </p>
+            </section>
+
+            <section class="section-block" id="operations">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title">Operations Catalog ({OPS_CATALOG.length})</h2>
+                  <p class="section-sub">
+                    Search all operations and jump directly into the Workbench with that op loaded.
+                  </p>
+                </div>
+              </div>
+
+              <div class="catalog-controls">
+                <label class="sr-only" for="op-search">Search operations</label>
+                <input
+                  id="op-search"
+                  type="search"
+                  class="catalog-search"
+                  placeholder="Search by name, id, or description..."
+                  value={query}
+                  onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+                />
+                <div class="chip-row-site" role="group" aria-label="Filter by category">
+                  <button
+                    type="button"
+                    class="chip-site"
+                    aria-pressed={category === "All"}
+                    onClick={() => setCategory("All")}
+                  >
+                    All ({OPS_CATALOG.length})
+                  </button>
+                  {OP_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      class="chip-site"
+                      aria-pressed={category === cat}
+                      onClick={() => setCategory(cat)}
+                    >
+                      {cat} ({OPS_CATALOG.filter((o) => o.category === cat).length})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <p class="section-sub" style="font-size:0.84rem">
+                Showing {filtered.length} of {OPS_CATALOG.length} operations
+              </p>
+
+              <div class="ops-grid">
+                {filtered.map((op) => (
+                  <article class="op-card" key={op.id}>
+                    <div class="op-card-head">
+                      <strong>{op.name}</strong>
+                      <span class="op-card-cat">{op.category}</span>
+                    </div>
+                    <code class="op-card-id">{op.id}</code>
+                    <p class="op-card-desc">{op.description}</p>
+                    <div class="op-card-footer">
+                      <a class="text-link op-card-link" href={tryOpHref(op.id)}>
+                        Try in Workbench →
+                      </a>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

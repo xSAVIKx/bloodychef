@@ -1,3 +1,4 @@
+import { wasmUrl } from "../lib/paths";
 import type { BakeResult, MagicSuggestion, OpMeta, WireRecipe } from "../types";
 
 interface PendingCall {
@@ -61,8 +62,7 @@ export class ChefClient {
   }
 
   async init(): Promise<{ catalog: OpMeta[]; wasmSize: number }> {
-    const wasmUrl = new URL("./bloodychef.wasm", document.baseURI).href;
-    return this.call<{ catalog: OpMeta[]; wasmSize: number }>({ type: "init", wasmUrl });
+    return this.call<{ catalog: OpMeta[]; wasmSize: number }>({ type: "init", wasmUrl: wasmUrl() });
   }
 
   async bake(recipe: WireRecipe, input: Uint8Array): Promise<BakeResult> {

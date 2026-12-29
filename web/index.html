@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-root="./">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <script>
+      if (location.hash.includes("recipe=")) {
+        location.replace("./app/" + location.hash);
+      }
       try {
         var s = localStorage.getItem("color-scheme");
         if (s === "light" || s === "dark") {
@@ -15,14 +18,14 @@
     <meta name="theme-color" content="#b91c1c" />
     <meta
       name="description"
-      content="Fast, mobile-first CyberChef-inspired data transformation workbench powered by Blood WebAssembly."
+      content="Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure Blood engine targeting WebAssembly and native binaries."
     />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <title>BloodyChef — Fast WASM Data Workbench</title>
+    <title>BloodyChef — Fast Blood WASM &amp; Native Data Workbench</title>
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/entries/home.tsx"></script>
   </body>
 </html>

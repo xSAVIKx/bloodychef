@@ -1,0 +1,114 @@
+/* Unified Design System Tokens — Crimson-Precision Editorial Developer Tool */
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Surfaces & Neutrals */
+  --bg: light-dark(#f7f8fa, #0b0d12);
+  --surface: light-dark(#ffffff, #12161f);
+  --surface-2: light-dark(#f0f2f6, #181d28);
+  --surface-3: light-dark(#e5e9f0, #202736);
+  --header-bg: light-dark(rgba(255, 255, 255, 0.84), rgba(14, 17, 24, 0.82));
+
+  /* Borders */
+  --border: light-dark(#d8dee8, #262f40);
+  --border-subtle: light-dark(#e6eaf1, #1d2433);
+  --border-strong: light-dark(#94a3b8, #3d4961);
+
+  /* Typography */
+  --text: light-dark(#0f172a, #f1f5f9);
+  --muted: light-dark(#475569, #94a3b8);
+
+  /* Brand Crimson */
+  --accent: light-dark(#dc2626, #ef4444);
+  --accent-btn: light-dark(#c81e1e, #dc2626);
+  --accent-btn-hover: light-dark(#a61b1b, #b91c1c);
+  --accent-text: light-dark(#b91c1c, #f87171);
+  --accent-contrast: #ffffff;
+  --accent-soft: light-dark(#fef2f2, #2f1418);
+  --accent-border: light-dark(#fca5a5, #7f1d1d);
+  --accent-glow: light-dark(rgba(220, 38, 38, 0.11), rgba(239, 68, 68, 0.18));
+  --accent-glow-strong: light-dark(rgba(200, 30, 30, 0.24), rgba(239, 68, 68, 0.34));
+
+  /* Semantic Status */
+  --ok: light-dark(#166534, #4ade80);
+  --ok-soft: light-dark(#dcfce7, #112b1d);
+  --ok-border: light-dark(#86efac, #1e4d32);
+  --danger: light-dark(#b91c1c, #f87171);
+  --warn: light-dark(#b45309, #fbbf24);
+  --warn-soft: light-dark(#fffbeb, #271f0e);
+  --warn-border: light-dark(#fcd34d, #6b4e16);
+
+  /* Visualization */
+  --bar-track: light-dark(#e5e9f0, #1c2331);
+  --bar-blood-start: light-dark(#b91c1c, #dc2626);
+  --bar-blood-end: light-dark(#ef4444, #f87171);
+  --bar-alt: light-dark(#64748b, #64748b);
+  --grid-line: light-dark(rgba(15, 23, 42, 0.05), rgba(241, 245, 249, 0.045));
+
+  /* Terminal Code Surface (consistently refined dark editorial look) */
+  --code-bg: #0c1017;
+  --code-head-bg: #131924;
+  --code-border: light-dark(#1f2735, #273144);
+  --code-text: #e6edf3;
+  --code-muted: #9aa6b8;
+  --code-btn-bg: #1d2534;
+  --code-btn-border: #334155;
+
+  /* Scrollbars (>= 3:1 thumb contrast against track) */
+  --scrollbar-thumb: light-dark(#6e7d94, #64748b);
+  --scrollbar-track: light-dark(#eef1f5, #141923);
+
+  /* Elevation */
+  --shadow-xs: light-dark(0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35));
+  --shadow-sm: light-dark(
+    0 2px 6px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.4)
+  );
+  --shadow-md: light-dark(
+    0 10px 28px -8px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.06),
+    0 14px 36px -10px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.4)
+  );
+  --shadow-accent: 0 4px 14px -2px var(--accent-glow-strong), 0 1px 2px rgba(0, 0, 0, 0.2);
+
+  /* Geometry & Motion */
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --gap: 0.75rem;
+  --pad: 0.75rem;
+  --target-size: 24px;
+  --editor-font-size: 0.875rem;
+  --bottom-bar-h: 3.75rem;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Typography Stacks (100% self-contained system fonts) */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  accent-color: var(--accent-btn);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
