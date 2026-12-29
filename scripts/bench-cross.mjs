@@ -165,7 +165,13 @@ try {
   // Build matchup definitions
   function makeTool(label, group, bin, args) {
     if (!bin) return null;
-    if (!probe(bin, args)) return null;
+    const r = spawnSync(bin, args, { stdio: ["ignore", "ignore", "pipe"], timeout: 10000, encoding: "utf8" });
+    if (r.error || r.status !== 0) {
+      if (process.env.BENCH_DEBUG || group === "rust") {
+        console.error(`SKIP ${label}: status=${r.status} err=${r.error?.message ?? ""} stderr=${(r.stderr ?? "").trim().slice(0, 120)}`);
+      }
+      return null;
+    }
     return { label, group, cmd: cmdStr(bin, args) };
   }
   function makeUuTool(label, tool, args) {
@@ -408,7 +414,11 @@ try {
     const data = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
     const byLabel = new Map();
     for (const res of data.results) {
-      byLabel.set(res.command, res.mean);
+      const key = res.name ?? res.command;
+      const mean = res.summary?.time_wall_clock?.mean ?? res.mean;
+      if (key && typeof mean === "number") {
+        byLabel.set(key, mean);
+      }
     }
     const bloodTool = active.find((t) => t.group === "blood");
     const bloodAlt = active.find((t) => t.group === "blood-tool");
@@ -446,6 +456,11 @@ try {
 
   if (ranCount === 0) {
     console.error("ERROR: no benchmark matchups succeeded!");
+    process.exit(1);
+  }
+  const hasAnyTiming = lines.some((l) => l.includes(" ms`"));
+  if (!hasAnyTiming) {
+    console.error("ERROR: hyperfine ran but parsed 0 timing entries (check JSON schema)!");
     process.exit(1);
   }
 
