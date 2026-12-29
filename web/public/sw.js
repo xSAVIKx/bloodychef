@@ -1,5 +1,7 @@
-const CACHE_NAME = "bloodychef-v1";
-const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/bloodychef.wasm"];
+const CACHE_NAME = "bloodychef-v2";
+const PRECACHE = ["", "index.html", "manifest.webmanifest", "icon.svg", "bloodychef.wasm"].map(
+  (p) => new URL(p, self.location.href).href,
+);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

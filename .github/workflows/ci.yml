@@ -7,11 +7,14 @@ on:
 
 jobs:
   blood-and-web:
-    # Private development uses jobvm self-hosted runners.
-    # Switch to `ubuntu-latest` when making the repository public.
-    runs-on: [self-hosted, jobvm]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install system build and test tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld zstd jq
+
+      - uses: oven-sh/setup-bun@v2
 
       - name: Ensure Blood toolchain is installed
         run: |

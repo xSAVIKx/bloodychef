@@ -16,22 +16,23 @@ interface ChefExports {
 }
 
 type WorkerRequest =
-  | { id: number; type: "init" }
+  | { id: number; type: "init"; wasmUrl?: string }
   | { id: number; type: "bake"; recipe: WireRecipe; input: Uint8Array }
   | { id: number; type: "magic"; input: Uint8Array };
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+let configuredWasmUrl = "/bloodychef.wasm";
 let exportsPromise: Promise<ChefExports> | null = null;
 let wasmBytesSize = 0;
 
 async function loadChef(): Promise<ChefExports> {
   if (exportsPromise) return exportsPromise;
   exportsPromise = (async () => {
-    const resp = await fetch("/bloodychef.wasm");
+    const resp = await fetch(configuredWasmUrl);
     if (!resp.ok) {
-      throw new Error(`Failed to fetch /bloodychef.wasm (${resp.status})`);
+      throw new Error(`Failed to fetch ${configuredWasmUrl} (${resp.status})`);
     }
     const raw = await resp.arrayBuffer();
     wasmBytesSize = raw.byteLength;
@@ -91,6 +92,9 @@ function decodeEnvelope(buf: Uint8Array): { meta: BakeMeta; output: Uint8Array }
 self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
   try {
+    if (msg.type === "init" && msg.wasmUrl) {
+      configuredWasmUrl = msg.wasmUrl;
+    }
     const e = await loadChef();
     if (msg.type === "init") {
       const catalogBytes = readAndFree(e, e.chef_catalog());

@@ -1,6 +1,8 @@
 # BloodyChef (`bchef`)
 
 > Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure **Blood** engine targeting **WebAssembly** and **native Linux binaries** — **102 operations** across 9 categories, zero host WASM imports, offline PWA, standalone single-op binaries, and CyberChef recipe/URL import & export.
+>
+> **Live Demo:** https://xsavikx.github.io/bloodychef/
 
 > **Warning (Pre-alpha):** Built with Blood `v0.0.26` (pre-alpha). Any cryptographic primitives from Blood `std.crypto` / `std.hash` are unaudited — do not use BloodyChef for production secrets.
 
@@ -64,22 +66,77 @@ bun run dev                     # serves on --host for easy phone testing
 | `dist/release/bloodychef-linux-x86_64.tar.gz` | `4.9 MiB` | — |
 | `web/dist` app shell (JS + CSS + Worker + HTML) | Vite + Preact | cached offline by Service Worker |
 
-## Native Benchmarks (`hyperfine`, warmup 3 / runs 10)
+## Native Benchmarks (`hyperfine`)
 
 | Workload | `bchef` (Blood) | Linux Alternative | Winner |
 |---|---|---|---|
-| Base64 Encode (4 MiB) | `6.1 ms` *(1.1 ms user)* | `base64 -w0`: `4.3 ms` | `base64` (`1.42×`) |
-| Base64 Decode (4 MiB) | `9.4 ms` | `base64 -d`: `10.9 ms` | **`bchef` (`1.16×`)** |
-| Base32 Encode (4 MiB) | `17.1 ms` | `base32 -w0`: `6.7 ms` | `base32` (`2.54×`) |
-| MD5 (4 MiB) | `10.5 ms` | `md5sum`: `11.6 ms` | **`bchef` (`1.10×`)** |
-| SHA-256 (4 MiB) | `14.1 ms` | `sha256sum`: `13.2 ms` | `sha256sum` (`1.07×`) |
-| BLAKE2b (4 MiB) | `7.4 ms` | `b2sum`: `6.3 ms` | `b2sum` (`1.17×`) |
-| Gzip `-6` Compress (4 MiB) | `14.1 ms` | `gzip -6`: `18.3 ms` | **`bchef` (`1.30×`)** |
-| Gunzip Decompress (4 MiB) | `3.9 ms` | `gzip -dc`: `16.5 ms` | **`bchef` (`4.28×`)** |
-| Zstd Compress (4 MiB) | `4.9 ms` | `zstd -c`: `8.9 ms` | **`bchef` (`1.82×`)** |
-| JSON Minify (~2 MiB) | `11.4 ms` | `jq -c .`: `126.3 ms` | **`bchef` (`11.13×`)** |
-| Chained `from_base64 \| gunzip \| json_minify` | `14.9 ms` | `base64 -d \| gzip -d \| jq -c .`: `123.7 ms` | **`bchef` (`8.30×`)** |
-| Standalone Tools (4 MiB) | `bchef-b64`: `8.7 ms` / `bchef-gz -6`: `13.4 ms` / `bchef-hash --alg sha256`: `13.5 ms` | `base64 -w0`: `7.2 ms` / `gzip -6`: `17.4 ms` / `sha256sum`: `11.9 ms` | **`bchef-gz` (`1.29×`)**, `base64` (`1.21×`), `sha256sum` (`1.13×`) |
+| Base64 Encode (4 MiB) | `6.3 ms ± 0.1 ms` *(1.4 ms user)* | `base64 -w0`: `5.4 ms ± 0.8 ms` | `base64` (`1.15×`) |
+| Base64 Decode (4 MiB) | `8.9 ms ± 0.1 ms` | `base64 -d`: `11.8 ms ± 0.3 ms` | **`bchef` (`1.34×`)** |
+| Base32 Encode (4 MiB) | `10.3 ms ± 0.5 ms` | `base32 -w0`: `6.1 ms ± 0.1 ms` | `base32` (`1.70×`) |
+| MD5 (4 MiB) | `8.6 ms ± 0.1 ms` | `md5sum`: `7.9 ms ± 0.2 ms` | `md5sum` (`1.09×`) |
+| SHA-1 (4 MiB) | `8.8 ms ± 0.5 ms` | `sha1sum`: `8.1 ms ± 0.1 ms` | `sha1sum` (`1.09×`) |
+| SHA-256 (4 MiB) | `13.6 ms ± 0.2 ms` | `sha256sum`: `13.0 ms ± 2.0 ms` | `sha256sum` (`1.05×`) |
+| SHA-256 vs OpenSSL (4 MiB) | `12.7 ms ± 0.1 ms` | `openssl dgst -sha256`: `14.4 ms ± 1.5 ms` | **`bchef` (`1.14×`)** |
+| SHA-512 (4 MiB) | `9.4 ms ± 0.2 ms` | `sha512sum`: `8.5 ms ± 0.6 ms` | `sha512sum` (`1.10×`) |
+| BLAKE2b (4 MiB) | `9.2 ms ± 0.4 ms` | `b2sum`: `6.1 ms ± 0.1 ms` | `b2sum` (`1.50×`) |
+| Gzip `-6` Compress (4 MiB) | `14.0 ms ± 0.4 ms` | `gzip -6`: `19.3 ms ± 0.7 ms` | **`bchef` (`1.38×`)** |
+| Gunzip Decompress (4 MiB) | `3.9 ms ± 0.2 ms` | `gzip -dc`: `12.7 ms ± 0.7 ms` | **`bchef` (`3.23×`)** |
+| Zstd Compress (4 MiB) | `4.1 ms ± 0.1 ms` | `zstd -c`: `6.7 ms ± 0.5 ms` | **`bchef` (`1.64×`)** |
+| Zstd Decompress (4 MiB) | `3.9 ms ± 0.2 ms` | `zstd -dc`: `3.2 ms ± 0.3 ms` | `zstd` (`1.23×`) |
+| XZ Compress (1 MiB) | `8.4 ms ± 0.3 ms` | `xz -c`: `22.2 ms ± 0.5 ms` | **`bchef` (`2.66×`)** |
+| XZ Decompress (1 MiB) | `2.2 ms ± 0.0 ms` | `xz -dc`: `2.9 ms ± 0.2 ms` | **`bchef` (`1.29×`)** |
+| JSON Minify (~2 MiB) | `9.8 ms ± 0.7 ms` | `jq -c .`: `116.2 ms ± 11.2 ms` | **`bchef` (`11.87×`)** |
+| YAML → JSON (336 KB) | `9.2 ms ± 0.9 ms` | `yq -o=json`: `99.8 ms ± 3.6 ms` | **`bchef` (`10.80×`)** |
+| CSV → JSON (966 KB) | `52.0 ms ± 7.8 ms` | `python3` (`csv`+`json`): `98.6 ms ± 1.9 ms` | **`bchef` (`1.90×`)** |
+| Regex Match (4 MiB) | `8.8 ms ± 0.3 ms` | `rg -o`: `28.1 ms ± 2.9 ms` | **`bchef` (`3.19×`)** |
+| Hex Dump (1 MiB) | `15.1 ms ± 1.5 ms` | `od -Ax -tx1 -v`: `182.4 ms ± 15.8 ms` | **`bchef` (`12.06×`)** |
+| Chained `from_base64 \| gunzip \| json_minify` | `14.4 ms ± 0.5 ms` | `base64 -d \| gzip -d \| jq -c .`: `117.3 ms ± 12.1 ms` | **`bchef` (`8.16×`)** |
+| Standalone Tools (4 MiB) | `bchef-b64`: `7.1 ms` / `bchef-gz -6`: `12.4 ms` / `bchef-hash --alg sha256`: `13.3 ms` | `base64 -w0`: `5.3 ms` / `gzip -6`: `18.8 ms` / `sha256sum`: `12.3 ms` | **`bchef-gz` (`1.51×`)**, `base64` (`1.34×`), `sha256sum` (`1.08×`) |
+
+### Startup Latency, Peak RSS & 32 MiB Scaling
+
+| Measurement | `bchef` / Standalone | Linux Alternative | Notes |
+|---|---|---|---|
+| Empty-input startup | `bchef`: `744.5 µs` / `bchef-b64`: `1.1 ms` | `base64 -w0`: `573.5 µs` / `jq -c .`: `2.3 ms` / `python3`: `12.2 ms` | `bchef` starts **16× faster** than `python3` |
+| Peak RSS (4 MiB Base64) | `bchef`: `12.21 MiB` / `bchef-b64`: `11.63 MiB` | `base64 -w0`: `11.63 MiB` | Identical RSS at 4 MiB |
+| Peak RSS (~2 MiB JSON) | `bchef json-minify`: `11.76 MiB` | `jq -c .`: `23.44 MiB` | **2× lower** RSS than `jq` |
+| Peak RSS (32 MiB Base64) | `bchef`: `77.43 MiB` | `base64 -w0`: `11.76 MiB` | Whole-buffer read vs streaming fd I/O |
+| Base64 Encode (32 MiB) | `44.8 ms ± 1.4 ms` | `base64 -w0`: `32.8 ms ± 0.6 ms` | `base64` (`1.37×`) |
+| SHA-256 (32 MiB) | `102.5 ms ± 4.0 ms` | `sha256sum`: `86.5 ms ± 4.4 ms` | `sha256sum` (`1.19×`) |
+| Gunzip (32 MiB) | `25.4 ms ± 0.7 ms` | `gzip -dc`: `93.4 ms ± 4.0 ms` | **`bchef` (`3.68×`)** |
+
+## BloodyChef Native vs Blood WASM vs CyberChef JS (`v11.7.0`)
+
+Measured with `scripts/bench-wasm-vs-cyberchef.mjs` (`bun 1.5.0`, warmup=1, median of 5 runs, verified byte-for-byte parity / gunzip round-trip parity; CLI column includes process spawn + file I/O):
+
+| Workload | Native (`bchef`) | Blood WASM | CyberChef JS | WASM vs CC |
+|---|---:|---:|---:|---:|
+| To Base64 (1 MiB) | `4.02 ms` | `3.04 ms` | `124.51 ms` | **40.99× faster** |
+| From Base64 (1 MiB) | `4.02 ms` | `2.48 ms` | `29.21 ms` | **11.76× faster** |
+| To Hex (1 MiB) | `7.46 ms` | `5.58 ms` | `259.78 ms` | **46.57× faster** |
+| SHA-256 (1 MiB) | `3.83 ms` | `10.14 ms` | `76.22 ms` | **7.51× faster** |
+| MD5 (1 MiB) | `2.84 ms` | `1.93 ms` | `79.29 ms` | **41.18× faster** |
+| Gzip (1 MiB) | `4.07 ms` | `5.27 ms` | `129.98 ms` | **24.65× faster** |
+| Gunzip (1 MiB) | `2.43 ms` | `1.61 ms` | `32.91 ms` | **20.45× faster** |
+| JSON Minify (~1 MiB) | `6.37 ms` | `8.28 ms` | `25.39 ms` | **3.07× faster** |
+| XOR (1 MiB, key='42') | `5.89 ms` | `10.78 ms` | `86.26 ms` | **8.00× faster** |
+| Chain: B64d → Gunzip → JSON Minify | `9.00 ms` | `10.32 ms` | `41.85 ms` | **4.05× faster** |
+
+## In-Browser Chromium Benchmark (Blood WASM vs Native Browser APIs)
+
+Measured inside the built-in `BenchDialog` (includes Web Worker transfer overhead) vs native browser C++/Rust APIs (`btoa`, `crypto.subtle`, `CompressionStream`, `JSON.parse`):
+
+| Workload | Blood WASM | Browser Web API | Speed / Rate |
+|---|---:|---:|---:|
+| To Base64 (1 MiB) | `7.30 ms` | `52.50 ms` | **7.19× faster** |
+| SHA-256 (1 MiB) | `24.90 ms` | `3.30 ms` | `7.55× slower` |
+| Gzip -6 (1 MiB) | `6.10 ms` | `5.80 ms` | `1.05× slower` |
+| Gunzip (1 MiB) | `4.40 ms` | `2.50 ms` | `1.76× slower` |
+| JSON Minify | `6.10 ms` | `2.90 ms` | `2.10× slower` |
+| BLAKE3 (1 MiB) | `4.30 ms` | — | `232.6 MiB/s` |
+| Zstd Compress (1 MiB) | `2.90 ms` | — | `344.8 MiB/s` |
+| LZ4 Compress (1 MiB) | `2.70 ms` | — | `370.4 MiB/s` |
+| Chain: B64d → Gunzip | `2.90 ms` | — | `344.8 MiB/s` |
 
 ## Operations Matrix (102 ops across 9 categories)
 

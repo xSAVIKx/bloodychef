@@ -46,7 +46,8 @@ export class ChefClient {
   }
 
   async init(): Promise<{ catalog: OpMeta[]; wasmSize: number }> {
-    return this.call<{ catalog: OpMeta[]; wasmSize: number }>({ type: "init" });
+    const wasmUrl = new URL("./bloodychef.wasm", document.baseURI).href;
+    return this.call<{ catalog: OpMeta[]; wasmSize: number }>({ type: "init", wasmUrl });
   }
 
   async bake(recipe: WireRecipe, input: Uint8Array): Promise<BakeResult> {
