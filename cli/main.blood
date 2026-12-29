@@ -41,6 +41,654 @@ fn write_output(out_path: Option<str>, bytes: [u8]) needs { std.sys.Fs, std.sys.
     }
 }
 
+fn can_stream_io(in_path: Option<str>, out_path: Option<str>) -> bool {
+    match in_path {
+        .Some(ip) => match out_path {
+            .Some(op) => ip != op,
+            .None => true,
+        },
+        .None => true,
+    }
+}
+
+fn read_chunk_opt(in_fd: Option<std.os.Fd>, mut buf: std.bytes.Bytes, max_bytes: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    match in_fd {
+        .Some(fd) => std.sys.Fs.read_some_max(fd, mut buf, max_bytes)?,
+        .None => std.sys.Stdio.read_in_max(mut buf, max_bytes)?,
+    }
+}
+
+fn write_chunk_opt(out_fd: Option<std.os.Fd>, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if bytes.is_empty() {
+        return
+    }
+    match out_fd {
+        .Some(fd) => std.sys.Fs.write_all(fd, bytes)?,
+        .None => std.sys.Stdio.write_out(bytes)?,
+    }
+}
+
+fn close_fd_opt(move fd_opt: Option<std.os.Fd>) needs { std.sys.Fs } {
+    match move fd_opt {
+        .Some(fd) => std.sys.Fs.close(move fd) catch {
+            e => {
+                let _ = e
+            }
+        },
+        .None => {}
+    }
+}
+
+fn try_stream_hash(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "sha1" && op_id != "sha256" && op_id != "sha384" && op_id != "sha512" && op_id != "sha3_256" && op_id != "sha3_512" && op_id != "keccak256" && op_id != "blake2b" && op_id != "blake2s" && op_id != "blake3" {
+        return .None
+    }
+    let case = bloodychef.core.parse_hex_case(bloodychef.core.arg_str(op_args, "case", "lower")) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: ${e.message}")
+            return .Some(1)
+        }
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let buf = std.bytes.Bytes.with_capacity(262144)
+    let digest_hex: str = if op_id == "sha1" {
+        let h = std.crypto.Sha1.new()
+        let total: u64 = 0
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            total += got
+            if total >= (1u64 << 61) {
+                std.sys.Stdio.eprintln("bchef: input exceeds SHA-1 length limit")
+                return .Some(1)
+            }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "sha256" {
+        let h = std.crypto.Sha256.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "sha384" {
+        let h = std.crypto.Sha384.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "sha512" {
+        let h = std.crypto.Sha512.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "sha3_256" {
+        let h = std.crypto.Sha3_256.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "sha3_512" {
+        let h = std.crypto.Sha3_512.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "keccak256" {
+        let h = std.crypto.Keccak256.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "blake2b" {
+        let h = std.crypto.Blake2b.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else if op_id == "blake2s" {
+        let h = std.crypto.Blake2s.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    } else {
+        let h = std.hash.Blake3.new()
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            h.update(buf.view_of())
+        }
+        std.enc.hex_str_in(h.finish(), case)
+    }
+    write_output(out_path, digest_hex) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+            return .Some(1)
+        }
+    }
+    .Some(0)
+}
+
+fn try_stream_compress(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    if op_id != "gunzip" && op_id != "zstd_compress" && op_id != "zstd_decompress" {
+        return .None
+    }
+    let max_out: u64 = if op_id == "gunzip" || op_id == "zstd_decompress" {
+        let max_mb = bloodychef.core.arg_u64(op_args, "max_mb", 64, 1, 1024) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: ${e.message}")
+                return .Some(1)
+            }
+        }
+        max_mb * 1024 * 1024
+    } else {
+        0
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let in_buf = std.bytes.Bytes.with_capacity(262144)
+    let out_vec: Vec<u8> = Vec.with_capacity(262144)
+    if op_id == "gunzip" {
+        let dec = std.compress.gzip.Decoder.new()
+        let produced_total: u64 = 0
+        while true {
+            in_buf.clear()
+            let got = read_chunk_opt(in_fd, mut in_buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            let view = in_buf.view_of()
+            let pos: u64 = 0
+            while pos < view.len() {
+                out_vec.clear()
+                let (taken, prod) = dec.push_bounded(view[pos..view.len()], 262144, mut out_vec) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef: gunzip failed: ${std.text.show(e)}")
+                        return .Some(1)
+                    }
+                }
+                produced_total += prod
+                if produced_total > max_out {
+                    std.sys.Stdio.eprintln("bchef: gunzip output exceeds max_mb limit")
+                    return .Some(1)
+                }
+                write_chunk_opt(out_fd, out_vec) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                        return .Some(1)
+                    }
+                }
+                if taken == 0 && prod == 0 {
+                    break
+                }
+                pos += taken
+            }
+        }
+        while !dec.is_finished() {
+            out_vec.clear()
+            let prod = dec.finish_bounded(262144, mut out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: gunzip failed: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            produced_total += prod
+            if produced_total > max_out {
+                std.sys.Stdio.eprintln("bchef: gunzip output exceeds max_mb limit")
+                return .Some(1)
+            }
+            write_chunk_opt(out_fd, out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if prod == 0 && !dec.is_finished() {
+                break
+            }
+        }
+        return .Some(0)
+    }
+    if op_id == "zstd_compress" {
+        let enc = std.compress.zstd.Encoder.new()
+        while true {
+            in_buf.clear()
+            let got = read_chunk_opt(in_fd, mut in_buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            out_vec.clear()
+            enc.push(in_buf.view_of(), mut out_vec)
+            write_chunk_opt(out_fd, out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+        }
+        out_vec.clear()
+        enc.finish(mut out_vec) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: zstd compress failed: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        write_chunk_opt(out_fd, out_vec) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        return .Some(0)
+    }
+    // zstd_decompress
+    let dec = std.compress.zstd.Decoder.new()
+    let produced_total: u64 = 0
+    while true {
+        in_buf.clear()
+        let got = read_chunk_opt(in_fd, mut in_buf, 262144) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { break }
+        let view = in_buf.view_of()
+        let pos: u64 = 0
+        while pos < view.len() {
+            out_vec.clear()
+            let (taken, prod) = dec.push_bounded(view[pos..view.len()], 262144, mut out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: zstd decompress failed: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            produced_total += prod
+            if produced_total > max_out {
+                std.sys.Stdio.eprintln("bchef: zstd decompress output exceeds max_mb limit")
+                return .Some(1)
+            }
+            write_chunk_opt(out_fd, out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if taken == 0 && prod == 0 {
+                break
+            }
+            pos += taken
+        }
+    }
+    out_vec.clear()
+    let prod = dec.finish(mut out_vec) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: zstd decompress failed: ${std.text.show(e)}")
+            return .Some(1)
+        }
+    }
+    produced_total += prod
+    if produced_total > max_out {
+        std.sys.Stdio.eprintln("bchef: zstd decompress output exceeds max_mb limit")
+        return .Some(1)
+    }
+    write_chunk_opt(out_fd, out_vec) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+            return .Some(1)
+        }
+    }
+    .Some(0)
+}
+
+fn try_stream_encode(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    if op_id != "to_base64" && op_id != "to_base32" && op_id != "to_hex" && op_id != "xor" {
+        return .None
+    }
+    if op_id == "to_hex" {
+        let delim = std.text.ascii_lower_str(bloodychef.core.arg_str(op_args, "delimiter", "none").trim())
+        if delim != "none" && !delim.is_empty() {
+            return .None
+        }
+    }
+    let xor_tile: Vec<u8> = []
+    let xor_klen: u64 = 0
+    if op_id == "xor" {
+        let key_raw = bloodychef.core.arg_str(op_args, "key", "")
+        let key_enc = bloodychef.core.arg_str(op_args, "key_encoding", "utf8")
+        let key = bloodychef.core.decode_key_bytes(key_raw, key_enc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: ${e.message}")
+                return .Some(1)
+            }
+        }
+        if key.is_empty() {
+            std.sys.Stdio.eprintln("bchef: XOR key must not be empty")
+            return .Some(1)
+        }
+        if key.len() > 65536 {
+            return .None
+        }
+        xor_klen = key.len()
+        let tlen = (131072 / xor_klen) * xor_klen
+        let tb = std.bytes.Bytes.with_capacity(tlen)
+        while tb.len() < tlen {
+            tb.push_bytes(key)
+        }
+        xor_tile = std.bytes.Bytes.into_vec(move tb)
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+
+    if op_id == "to_base64" {
+        let alpha_name = std.text.ascii_lower_str(bloodychef.core.arg_str(op_args, "alphabet", "standard").trim())
+        let alpha = match alpha_name {
+            "standard" | "std" => std.enc.Base64.Standard,
+            "standard_nopad" | "std_nopad" | "nopad" => std.enc.Base64.StandardNoPad,
+            "url" | "urlsafe" => std.enc.Base64.Url,
+            "url_nopad" | "urlsafe_nopad" => std.enc.Base64.UrlNoPad,
+            _ => {
+                std.sys.Stdio.eprintln("bchef: unknown base64 alphabet '$alpha_name'")
+                return .Some(1)
+            }
+        }
+        let chunk_cap: u64 = 196608
+        let buf = std.bytes.Bytes.with_capacity(chunk_cap)
+        let out_cap = std.enc.base64_encoded_len(chunk_cap, alpha)
+        let out_buf = std.bytes.Bytes.zeroed(out_cap)
+        let eof = false
+        while !eof {
+            let want = chunk_cap - buf.len()
+            let got = read_chunk_opt(in_fd, mut buf, want) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { eof = true }
+            let avail = buf.len()
+            if avail == 0 { break }
+            let proc_len = if eof { avail } else { (avail / 3) * 3 }
+            if proc_len > 0 {
+                let need = std.enc.base64_encoded_len(proc_len, alpha)
+                let dst = out_buf.slice_mut(0, need)
+                let written = std.enc.base64_encode_into(buf.view_of()[0..proc_len], alpha, mut dst)
+                write_chunk_opt(out_fd, out_buf.view_of()[0..written]) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                        return .Some(1)
+                    }
+                }
+                if proc_len < avail {
+                    let rem = avail - proc_len
+                    let s = buf.slice_mut(0, avail)
+                    std.slice.copy_within(mut s, 0, proc_len, rem)
+                    buf.truncate(rem)
+                } else {
+                    buf.clear()
+                }
+            }
+        }
+        return .Some(0)
+    }
+
+    if op_id == "to_base32" {
+        let alpha_name = std.text.ascii_lower_str(bloodychef.core.arg_str(op_args, "alphabet", "standard").trim())
+        let alpha = match alpha_name {
+            "standard" | "std" => std.enc.Base32.Standard,
+            "standard_nopad" | "std_nopad" | "nopad" => std.enc.Base32.StandardNoPad,
+            "hex" => std.enc.Base32.Hex,
+            "hex_nopad" => std.enc.Base32.HexNoPad,
+            _ => {
+                std.sys.Stdio.eprintln("bchef: unknown base32 alphabet '$alpha_name'")
+                return .Some(1)
+            }
+        }
+        let chunk_cap: u64 = 196600
+        let buf = std.bytes.Bytes.with_capacity(chunk_cap)
+        let out_cap = std.enc.base32_encoded_len(chunk_cap, alpha)
+        let out_buf = std.bytes.Bytes.zeroed(out_cap)
+        let eof = false
+        while !eof {
+            let want = chunk_cap - buf.len()
+            let got = read_chunk_opt(in_fd, mut buf, want) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { eof = true }
+            let avail = buf.len()
+            if avail == 0 { break }
+            let proc_len = if eof { avail } else { (avail / 5) * 5 }
+            if proc_len > 0 {
+                let need = std.enc.base32_encoded_len(proc_len, alpha)
+                let dst = out_buf.slice_mut(0, need)
+                let written = std.enc.base32_encode_into(buf.view_of()[0..proc_len], alpha, mut dst)
+                write_chunk_opt(out_fd, out_buf.view_of()[0..written]) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                        return .Some(1)
+                    }
+                }
+                if proc_len < avail {
+                    let rem = avail - proc_len
+                    let s = buf.slice_mut(0, avail)
+                    std.slice.copy_within(mut s, 0, proc_len, rem)
+                    buf.truncate(rem)
+                } else {
+                    buf.clear()
+                }
+            }
+        }
+        return .Some(0)
+    }
+
+    if op_id == "to_hex" {
+        let case = bloodychef.core.parse_hex_case(bloodychef.core.arg_str(op_args, "case", "lower")) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: ${e.message}")
+                return .Some(1)
+            }
+        }
+        let buf = std.bytes.Bytes.with_capacity(131072)
+        while true {
+            buf.clear()
+            let got = read_chunk_opt(in_fd, mut buf, 131072) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if got == 0 { break }
+            let hx = std.enc.hex_str_in(buf.view_of(), case)
+            write_chunk_opt(out_fd, hx) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+        }
+        return .Some(0)
+    }
+
+    // xor
+    let tile_len = xor_tile.len()
+    let buf = std.bytes.Bytes.with_capacity(tile_len)
+    let out_buf: Vec<u8> = Vec.with_capacity(tile_len)
+    let eof = false
+    while !eof {
+        let want = tile_len - buf.len()
+        let got = read_chunk_opt(in_fd, mut buf, want) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { eof = true }
+        let avail = buf.len()
+        if avail == 0 { break }
+        let proc_len = if eof { avail } else { (avail / xor_klen) * xor_klen }
+        if proc_len > 0 {
+            out_buf.clear()
+            let src = buf.view_of()[0..proc_len]
+            let _ = out_buf.write_spare_u8(proc_len) { w =>
+                w.push_xor(src, xor_tile[0..proc_len])
+            }
+            write_chunk_opt(out_fd, out_buf) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if proc_len < avail {
+                let rem = avail - proc_len
+                let s = buf.slice_mut(0, avail)
+                std.slice.copy_within(mut s, 0, proc_len, rem)
+                buf.truncate(rem)
+            } else {
+                buf.clear()
+            }
+        }
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -222,6 +870,15 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let value = tok[(eq_pos + 1)..tok.len()].clone()
         op_args.push(bloodychef.core.ArgKV { key, value })
         k += 1
+    }
+    if try_stream_hash(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_compress(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_encode(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
     }
     let input = read_input(in_path) catch {
         e => {

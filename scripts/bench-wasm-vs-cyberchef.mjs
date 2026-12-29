@@ -24,49 +24,63 @@ const wasm = instance.exports;
 if (typeof wasm.__wasm_call_ctors === "function") wasm.__wasm_call_ctors();
 wasm.chef_root(0);
 
-function withWasmBytes(data, fn) {
-  if (data.length === 0) return fn(0, 0);
-  const ptr = wasm.blood_alloc(data.length, 16) >>> 0;
+let scratchPtr = 0;
+let scratchCap = 0;
+let recipeScratchPtr = 0;
+let recipeScratchCap = 0;
+
+function ensureScratch(need) {
+  if (need === 0) return 0;
+  if (scratchCap >= need && scratchPtr !== 0) return scratchPtr;
+  if (scratchPtr !== 0) wasm.blood_free(scratchPtr, scratchCap);
+  const allocSize = Math.max(need, 4096);
+  const ptr = wasm.blood_alloc(allocSize, 16) >>> 0;
   if (ptr === 0) throw new Error("WASM alloc failed");
-  try {
-    new Uint8Array(wasm.memory.buffer).set(data, ptr);
-    return fn(ptr, data.length);
-  } finally {
-    wasm.blood_free(ptr, data.length);
-  }
+  scratchPtr = ptr;
+  scratchCap = allocSize;
+  return ptr;
 }
 
-function readAndFree(handle) {
-  if (handle === 0n) throw new Error("WASM returned null handle");
-  try {
-    const len = Number(wasm.chef_buf_len(handle));
-    const out = new Uint8Array(len);
-    if (len > 0) {
-      const dst = wasm.blood_alloc(len, 16) >>> 0;
-      if (dst === 0) throw new Error("WASM copy alloc failed");
-      try {
-        const copied = Number(wasm.chef_buf_copy(handle, 0n, dst, len));
-        out.set(new Uint8Array(wasm.memory.buffer).subarray(dst, dst + copied));
-      } finally {
-        wasm.blood_free(dst, len);
-      }
-    }
-    return out;
-  } finally {
-    wasm.chef_buf_free(handle);
+function withRecipeBytes(data, fn) {
+  if (data.length === 0) return fn(0, 0);
+  if (recipeScratchCap < data.length || recipeScratchPtr === 0) {
+    if (recipeScratchPtr !== 0) wasm.blood_free(recipeScratchPtr, recipeScratchCap);
+    const allocSize = Math.max(data.length, 4096);
+    const ptr = wasm.blood_alloc(allocSize, 16) >>> 0;
+    if (ptr === 0) throw new Error("WASM recipe alloc failed");
+    recipeScratchPtr = ptr;
+    recipeScratchCap = allocSize;
   }
+  new Uint8Array(wasm.memory.buffer).set(data, recipeScratchPtr);
+  return fn(recipeScratchPtr, data.length);
+}
+
+function copyOut(len, copyFn) {
+  const out = new Uint8Array(len);
+  if (len === 0) return out;
+  const dst = ensureScratch(len);
+  const copied = Number(copyFn(0n, dst, len));
+  out.set(new Uint8Array(wasm.memory.buffer).subarray(dst, dst + copied));
+  return out;
 }
 
 function wasmBake(recipe, input) {
   const rBytes = encoder.encode(JSON.stringify(recipe));
-  const env = withWasmBytes(rBytes, (rPtr, rLen) =>
-    withWasmBytes(input, (iPtr, iLen) => readAndFree(wasm.chef_bake(rPtr, rLen, iPtr, iLen))),
-  );
-  const dv = new DataView(env.buffer, env.byteOffset, env.byteLength);
-  const metaLen = dv.getUint32(0, true);
-  const meta = JSON.parse(decoder.decode(env.subarray(4, 4 + metaLen)));
-  if (!meta.ok) throw new Error(`WASM bake failed: ${meta.error}`);
-  return env.subarray(4 + metaLen);
+  const iLen = input.length;
+  const iPtr = ensureScratch(iLen);
+  if (iLen > 0) new Uint8Array(wasm.memory.buffer).set(input, iPtr);
+  const handle = withRecipeBytes(rBytes, (rPtr, rLen) => wasm.chef_bake_split(rPtr, rLen, iPtr, iLen));
+  if (handle === 0n) throw new Error("WASM returned null bake handle");
+  try {
+    const metaLen = Number(wasm.chef_bake_meta_len(handle));
+    const metaBytes = copyOut(metaLen, (off, dst, n) => wasm.chef_bake_meta_copy(handle, off, dst, n));
+    const meta = JSON.parse(decoder.decode(metaBytes));
+    if (!meta.ok) throw new Error(`WASM bake failed: ${meta.error}`);
+    const outLen = Number(wasm.chef_bake_out_len(handle));
+    return copyOut(outLen, (off, dst, n) => wasm.chef_bake_out_copy(handle, off, dst, n));
+  } finally {
+    wasm.chef_bake_free(handle);
+  }
 }
 
 // Optional CyberChef JS loader

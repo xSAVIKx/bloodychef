@@ -7,14 +7,31 @@ pub fn run_xor(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
     if key.is_empty() {
         fail OpError { message: "XOR key must not be empty" }
     }
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let klen = key.len()
-    let i: u64 = 0
-    while i < input.len() {
-        out.push_byte(input[i] ^ key[i % klen])
-        i += 1
+    let n = input.len()
+    if n == 0 {
+        return []
     }
-    std.bytes.Bytes.into_vec(move out)
+    let klen = key.len()
+    let tile_len = if klen >= 4096 { klen } else { (4096 / klen) * klen }
+    if tile_len > n && klen < n {
+        tile_len = ((n + klen - 1) / klen) * klen
+    }
+    let tile = std.bytes.Bytes.with_capacity(tile_len)
+    while tile.len() < tile_len {
+        tile.push_bytes(key)
+    }
+    let tile_view = tile.view_of()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let _ = out.write_spare_u8(n) { w =>
+        let pos: u64 = 0
+        while pos < n {
+            let rem = n - pos
+            let take = if rem < tile_len { rem } else { tile_len }
+            w.push_xor(input[pos..(pos + take)], tile_view[0..take])
+            pos += take
+        }
+    }
+    out
 }
 
 pub fn run_rot13(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
@@ -24,20 +41,29 @@ pub fn run_rot13(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
     }
     let shift_m = ((shift_i % 26) + 26) % 26
     let shift = shift_m.to_u8()
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let i: u64 = 0
-    while i < input.len() {
-        let ch = input[i]
+    let lut: [u8; 256] = [0u8; 256]
+    let k: u64 = 0
+    while k < 256 {
+        let ch = k.to_u8()
         if ch >= 'a' && ch <= 'z' {
-            out.push_byte('a' + (((ch - 'a') + shift) % 26))
+            lut[k] = 'a' + (((ch - 'a') + shift) % 26)
         } else if ch >= 'A' && ch <= 'Z' {
-            out.push_byte('A' + (((ch - 'A') + shift) % 26))
+            lut[k] = 'A' + (((ch - 'A') + shift) % 26)
         } else {
-            out.push_byte(ch)
+            lut[k] = ch
         }
-        i += 1
+        k += 1
     }
-    std.bytes.Bytes.into_vec(move out)
+    let n = input.len()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let _ = out.write_spare_u8(n) { w =>
+        let i: u64 = 0
+        while i < n {
+            w.push(lut[input[i].to_u64()])
+            i += 1
+        }
+    }
+    out
 }
 
 pub fn run_reverse(input: [u8], args: [ArgKV]) -> Vec<u8> {
@@ -55,49 +81,68 @@ pub fn run_reverse(input: [u8], args: [ArgKV]) -> Vec<u8> {
         }
         return std.bytes.of_str(std.text.join(rev, "\n"))
     }
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let i = input.len()
-    while i > 0 {
-        i -= 1
-        out.push_byte(input[i])
+    let n = input.len()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let _ = out.write_spare_u8(n) { w =>
+        let i = n
+        while i > 0 {
+            i -= 1
+            w.push(input[i])
+        }
     }
-    std.bytes.Bytes.into_vec(move out)
+    out
 }
 
 pub fn run_change_case(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
     let mode = std.text.ascii_lower_str(arg_str(args, "mode", "upper").trim())
-    let out = std.bytes.Bytes.with_capacity(input.len())
+    let n = input.len()
+    if mode == "upper" || mode == "lower" || mode == "swap" {
+        let lut: [u8; 256] = [0u8; 256]
+        let k: u64 = 0
+        while k < 256 {
+            let ch = k.to_u8()
+            lut[k] = if mode == "upper" {
+                std.text.ascii_upper(ch)
+            } else if mode == "lower" {
+                std.text.ascii_lower(ch)
+            } else if ch >= 'a' && ch <= 'z' {
+                std.text.ascii_upper(ch)
+            } else if ch >= 'A' && ch <= 'Z' {
+                std.text.ascii_lower(ch)
+            } else {
+                ch
+            }
+            k += 1
+        }
+        let out: Vec<u8> = Vec.with_capacity(n)
+        let _ = out.write_spare_u8(n) { w =>
+            let i: u64 = 0
+            while i < n {
+                w.push(lut[input[i].to_u64()])
+                i += 1
+            }
+        }
+        return out
+    }
+    if mode != "title" {
+        fail OpError { message: "unknown case mode '$mode' (expected upper, lower, title, swap)" }
+    }
+    let out = std.bytes.Bytes.with_capacity(n)
     let new_word = true
     let i: u64 = 0
-    while i < input.len() {
+    while i < n {
         let ch = input[i]
-        if mode == "upper" {
-            out.push_byte(std.text.ascii_upper(ch))
-        } else if mode == "lower" {
-            out.push_byte(std.text.ascii_lower(ch))
-        } else if mode == "swap" {
-            if ch >= 'a' && ch <= 'z' {
+        let is_alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+        if is_alpha {
+            if new_word {
                 out.push_byte(std.text.ascii_upper(ch))
-            } else if ch >= 'A' && ch <= 'Z' {
+            } else {
                 out.push_byte(std.text.ascii_lower(ch))
-            } else {
-                out.push_byte(ch)
             }
-        } else if mode == "title" {
-            let is_alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-            if is_alpha {
-                if new_word {
-                    out.push_byte(std.text.ascii_upper(ch))
-                } else {
-                    out.push_byte(std.text.ascii_lower(ch))
-                }
-                new_word = false
-            } else {
-                out.push_byte(ch)
-                new_word = true
-            }
+            new_word = false
         } else {
-            fail OpError { message: "unknown case mode '$mode' (expected upper, lower, title, swap)" }
+            out.push_byte(ch)
+            new_word = true
         }
         i += 1
     }
@@ -222,21 +267,31 @@ pub fn run_bit_shift(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
     let mode = std.text.ascii_lower_str(arg_str(args, "mode", "rol").trim())
     let amt = arg_u64(args, "amount", 1, 1, 7)?.to_u8()
     let inv: u8 = 8 - amt
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let i: u64 = 0
-    while i < input.len() {
-        let b = input[i]
-        let next: u8 = match mode {
+    if mode != "left" && mode != "shl" && mode != "right" && mode != "shr" && mode != "rol" && mode != "ror" {
+        fail OpError { message: "unknown bit shift mode '$mode' (expected left, right, rol, ror)" }
+    }
+    let lut: [u8; 256] = [0u8; 256]
+    let k: u64 = 0
+    while k < 256 {
+        let b = k.to_u8()
+        lut[k] = match mode {
             "left" | "shl" => b << amt,
             "right" | "shr" => b >> amt,
             "rol" => (b << amt) | (b >> inv),
-            "ror" => (b >> amt) | (b << inv),
-            _ => fail OpError { message: "unknown bit shift mode '$mode' (expected left, right, rol, ror)" },
+            _ => (b >> amt) | (b << inv),
         }
-        out.push_byte(next)
-        i += 1
+        k += 1
     }
-    std.bytes.Bytes.into_vec(move out)
+    let n = input.len()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let _ = out.write_spare_u8(n) { w =>
+        let i: u64 = 0
+        while i < n {
+            w.push(lut[input[i].to_u64()])
+            i += 1
+        }
+    }
+    out
 }
 
 pub fn run_count_stats(input: [u8]) -> Vec<u8> {
@@ -285,11 +340,19 @@ pub fn run_count_stats(input: [u8]) -> Vec<u8> {
 }
 
 pub fn run_strip_ansi(input: [u8]) -> Vec<u8> {
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let i: u64 = 0
     let n = input.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
     while i < n {
-        if input[i] == 0x1b && i + 1 < n {
+        let esc = std.bytes.find_byte(input, i, n, 0x1b)
+        if esc > i {
+            out.push_bytes(input[i..esc])
+        }
+        if esc >= n {
+            break
+        }
+        i = esc
+        if i + 1 < n {
             let next = input[i + 1]
             if next == '[' {
                 // CSI sequence: ESC [ ... (0x40..0x7E)
@@ -319,7 +382,7 @@ pub fn run_strip_ansi(input: [u8]) -> Vec<u8> {
                 continue
             }
         }
-        out.push_byte(input[i])
+        out.push_byte(0x1b)
         i += 1
     }
     std.bytes.Bytes.into_vec(move out)

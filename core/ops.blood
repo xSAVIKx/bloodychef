@@ -499,9 +499,10 @@ pub fn detect_magic(input: [u8]) -> Vec<MagicSuggestion> {
             }
             out.push(MagicSuggestion { op: "url_decode", label: "URL Decode", confidence: 85, reason: "Contains percent-encoded bytes", preview })
         }
-        // Binary string
+        // Binary string (bounded prefix for large inputs)
         if trimmed.len() >= 8 {
-            let bin_dec = run_from_binary(trimmed) catch {
+            let bin_cap = if trimmed.len() < 4096 { trimmed.len() } else { 4096 }
+            let bin_dec = run_from_binary(trimmed[0..bin_cap]) catch {
                 OpError { .. } => []
             }
             if !bin_dec.is_empty() {
@@ -509,11 +510,12 @@ pub fn detect_magic(input: [u8]) -> Vec<MagicSuggestion> {
             }
         }
     }
-    // Hex check
+    // Hex check (bounded prefix for large inputs)
     let hex_ok = trimmed.len() >= 4
     let hex_dec: Vec<u8> = []
     if hex_ok {
-        let tmp = decode_hex_bytes(trimmed) catch {
+        let hex_cap = if trimmed.len() < 4096 { trimmed.len() } else { 4096 }
+        let tmp = decode_hex_bytes(trimmed[0..hex_cap]) catch {
             OpError { .. } => {
                 hex_ok = false
                 []
@@ -530,14 +532,18 @@ pub fn detect_magic(input: [u8]) -> Vec<MagicSuggestion> {
         let reason = if conf >= 86 { "Hex decodes to UTF-8 text" } else { "Valid hexadecimal bytes" }
         out.push(MagicSuggestion { op: "from_hex", label: "From Hex", confidence: conf, reason, preview: preview_bytes(hex_dec, 96) })
     }
-    // Base64 check
+    // Base64 check (bounded prefix for large inputs)
     if trimmed.len() >= 8 {
+        let b64_cap = if trimmed.len() < 4096 { trimmed.len() } else { 4096 }
+        let b64_sample = trimmed[0..b64_cap]
         let all_b64 = true
         let has_pad_or_sym = false
+        let has_ws = false
         let i: u64 = 0
-        while i < trimmed.len() {
-            let ch = trimmed[i]
+        while i < b64_sample.len() {
+            let ch = b64_sample[i]
             if is_ascii_ws(ch) {
+                has_ws = true
                 i += 1
                 continue
             }
@@ -551,8 +557,10 @@ pub fn detect_magic(input: [u8]) -> Vec<MagicSuggestion> {
             i += 1
         }
         if all_b64 && (has_pad_or_sym || !hex_ok) {
+            let b64_clean = if has_ws { strip_ascii_ws(b64_sample) } else { b64_sample.to_vec() }
+            let dec_len = (b64_clean.len() / 4) * 4
             let decoded: Vec<u8> = std.enc.base64_decode_vec_with(
-                strip_ascii_ws(trimmed),
+                b64_clean[0..dec_len],
                 std.enc.Base64.Standard,
                 std.enc.Base64Mode.Lenient,
             ) catch {

@@ -1,11 +1,20 @@
 namespace bloodychef.core
 
 fn push_json_str(mut out: std.bytes.Bytes, s: str) {
-    let bs = std.bytes.of_str(s)
+    let bs: [u8] = s
+    let n = bs.len()
     out.push_byte('"')
+    let run_start: u64 = 0
     let i: u64 = 0
-    while i < bs.len() {
+    while i < n {
         let b = bs[i]
+        if b >= 0x20 && b != '"' && b != '\\' {
+            i += 1
+            continue
+        }
+        if i > run_start {
+            out.push_bytes(bs[run_start..i])
+        }
         if b == '"' {
             out.push_str("\\\"")
         } else if b == '\\' {
@@ -16,21 +25,23 @@ fn push_json_str(mut out: std.bytes.Bytes, s: str) {
             out.push_str("\\r")
         } else if b == '\t' {
             out.push_str("\\t")
-        } else if b < 0x20 {
+        } else {
             out.push_str("\\u00")
             out.push_hex(b.to_u64(), 2, std.enc.Case.Lower)
-        } else {
-            out.push_byte(b)
         }
         i += 1
+        run_start = i
+    }
+    if n > run_start {
+        out.push_bytes(bs[run_start..n])
     }
     out.push_byte('"')
 }
 
-fn pretty_or_raw(raw: Vec<u8>) -> Vec<u8> {
+fn pretty_or_raw(move raw: Vec<u8>) -> Vec<u8> {
     let pretty = std.bytes.Bytes.with_capacity(raw.len() * 2)
     std.json.format_pretty_into(raw, std.json.PrettyOptions { indent: 2 }, mut pretty) catch {
-        std.json.Bad { .. } => return raw.clone()
+        std.json.Bad { .. } => return move raw
     }
     std.bytes.Bytes.into_vec(move pretty)
 }

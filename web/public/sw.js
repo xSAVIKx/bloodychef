@@ -1,4 +1,4 @@
-const CACHE_NAME = "bloodychef-v2";
+const CACHE_NAME = "bloodychef-v3";
 const PRECACHE = ["", "index.html", "manifest.webmanifest", "icon.svg", "bloodychef.wasm"].map(
   (p) => new URL(p, self.location.href).href,
 );
@@ -22,18 +22,34 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || !req.url.startsWith(self.location.origin)) return;
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((resp) => {
+  const pathname = new URL(req.url).pathname;
+  const isImmutable = pathname.endsWith(".wasm") || pathname.includes("/assets/");
+
+  if (isImmutable) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((resp) => {
           if (resp.ok) {
             const copy = resp.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }
           return resp;
-        })
-        .catch(() => cached);
-      return cached ?? network;
-    }),
+        });
+      }),
+    );
+    return;
+  }
+
+  event.respondWith(
+    fetch(req)
+      .then((resp) => {
+        if (resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(req)),
   );
 });

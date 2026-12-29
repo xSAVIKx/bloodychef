@@ -24,6 +24,6 @@ describe("syntax highlighter", () => {
 
   test("skips highlighting for plain text or huge payloads", () => {
     expect(highlightForMime("hello", "text/plain")).toBeNull();
-    expect(highlightForMime("{}".repeat(120_000), "application/json")).toBeNull();
+    expect(highlightForMime("{}".repeat(30_000), "application/json")).toBeNull();
   });
 });

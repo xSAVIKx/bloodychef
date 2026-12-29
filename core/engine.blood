@@ -47,54 +47,39 @@ pub fn parse_pipeline(spec: str) -> Recipe fails { OpError } {
     Recipe { steps, inspect_step: -1 }
 }
 
-fn split_bytes_delim(input: [u8], delim: [u8]) -> Vec<Vec<u8>> {
-    let out: Vec<Vec<u8>> = []
-    if delim.is_empty() {
-        out.push(input.to_vec())
-        return out
-    }
-    let start: u64 = 0
-    let i: u64 = 0
-    let dlen = delim.len()
-    while i + dlen <= input.len() {
-        let matched = true
-        let k: u64 = 0
-        while k < dlen {
-            if input[i + k] != delim[k] {
-                matched = false
-                break
-            }
-            k += 1
-        }
-        if matched {
-            out.push(input[start..i].to_vec())
-            i += dlen
-            start = i
-        } else {
-            i += 1
-        }
-    }
-    out.push(input[start..input.len()].to_vec())
-    out
-}
-
 fn run_fork(step: RecipeStep, tail: [RecipeStep], input: [u8]) -> Vec<u8> fails { OpError } {
-    let sp = std.bytes.of_str(unescape_delim(arg_str(step.args, "split", "\\n")))
-    let jn = std.bytes.of_str(unescape_delim(arg_str(step.args, "join", "\\n")))
-    let chunks = split_bytes_delim(input, sp)
+    let sp = unescape_delim(arg_str(step.args, "split", "\\n"))
+    let jn = unescape_delim(arg_str(step.args, "join", "\\n"))
+    let sub_recipe = Recipe { steps: tail.to_vec(), inspect_step: -1 }
     let out = std.bytes.Bytes.with_capacity(input.len())
+    if sp.is_empty() {
+        let sub = bake(sub_recipe, input)
+        if !sub.meta.ok {
+            fail OpError { message: "fork chunk 0 failed: ${sub.meta.error}" }
+        }
+        return sub.output
+    }
+    let sp_bytes: [u8] = sp
+    let dlen = sp_bytes.len()
+    let n = input.len()
+    let start: u64 = 0
     let ci: u64 = 0
-    while ci < chunks.len() {
+    while true {
+        let pos = std.bytes.find(input, start, n, sp_bytes)
+        let end = if pos < n { pos } else { n }
         if ci > 0 {
             out.push_bytes(jn)
         }
-        let sub_recipe = Recipe { steps: tail.to_vec(), inspect_step: -1 }
-        let sub = bake(sub_recipe, chunks[ci])
+        let sub = bake(sub_recipe, input[start..end])
         if !sub.meta.ok {
             fail OpError { message: "fork chunk $ci failed: ${sub.meta.error}" }
         }
         out.push_bytes(sub.output)
         ci += 1
+        if pos >= n {
+            break
+        }
+        start = pos + dlen
     }
     std.bytes.Bytes.into_vec(move out)
 }
@@ -128,7 +113,8 @@ fn substitute_registers(args: [ArgKV], regs: Map<str, str>) -> Vec<ArgKV> {
 }
 
 pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
-    let current = input.to_vec()
+    let has_owned = false
+    let current: Vec<u8> = []
     let regs: Map<str, str> = Map.new()
     let inspected_bytes: Option<Vec<u8>> = .None
     let inspected_idx: i64 = -1
@@ -138,22 +124,24 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
     let ok = true
     let err_msg = ""
     let err_step: i64 = -1
+    let last_op = ""
     let jumps: u64 = 0
     let max_total_jumps: u64 = 500
     let i: u64 = 0
     while i < recipe.steps.len() {
         let step = recipe.steps[i]
+        let cur_slice: [u8] = if has_owned { current } else { input }
         if !step.enabled {
             traces.push(StepTrace {
                 op: step.op.clone(),
                 enabled: false,
                 duration_us: 0,
-                output_len: current.len(),
+                output_len: cur_slice.len(),
                 preview: "",
                 error: "",
             })
             if recipe.inspect_step == i.to_i64() {
-                inspected_bytes = .Some(current.clone())
+                inspected_bytes = .Some(cur_slice.to_vec())
                 inspected_idx = i.to_i64()
             }
             if step.breakpoint {
@@ -164,13 +152,13 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
             continue
         }
         let canon = resolve_op_id(step.op) ?? step.op.clone()
-        let eff_args = substitute_registers(step.args, regs)
+        let eff_args: [ArgKV] = if regs.is_empty() { step.args } else { substitute_registers(step.args, regs) }
         let t0 = std.perf.now_ns()
         if canon == "label" {
             let elapsed_us = (std.perf.now_ns() - t0) / 1000
-            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: current.len(), preview: arg_str(eff_args, "name", ""), error: "" })
+            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: cur_slice.len(), preview: arg_str(eff_args, "name", ""), error: "" })
             if recipe.inspect_step == i.to_i64() {
-                inspected_bytes = .Some(current.clone())
+                inspected_bytes = .Some(cur_slice.to_vec())
                 inspected_idx = i.to_i64()
             }
             if step.breakpoint {
@@ -182,14 +170,14 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
         }
         if canon == "register" {
             let rname = arg_str(eff_args, "name", "R0")
-            let rval = std.text.from_utf8_slice(current) catch {
-                std.Malformed { .. } => std.enc.hex_str(current)
+            let rval = std.text.from_utf8_slice(cur_slice) catch {
+                std.Malformed { .. } => std.enc.hex_str(cur_slice)
             }
             regs.insert(rname.clone(), rval.clone())
             let elapsed_us = (std.perf.now_ns() - t0) / 1000
-            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: current.len(), preview: "$rname = ${preview_bytes(std.bytes.of_str(rval), 80)}", error: "" })
+            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: cur_slice.len(), preview: "$rname = ${preview_bytes(rval, 80)}", error: "" })
             if recipe.inspect_step == i.to_i64() {
-                inspected_bytes = .Some(current.clone())
+                inspected_bytes = .Some(cur_slice.to_vec())
                 inspected_idx = i.to_i64()
             }
             if step.breakpoint {
@@ -206,14 +194,10 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
             let max_j = arg_u64(eff_args, "max_jumps", 100, 1, 500) catch {
                 OpError { .. } => 100
             }
-            let text_opt: Option<str> = try {
-                .Some(std.text.from_utf8_slice(current)?)
-            } catch {
-                std.Malformed { .. } => .None
-            }
-            let matched = match text_opt {
-                .Some(t) => needle.is_empty() || t.contains(needle),
-                .None => false,
+            let matched = if needle.is_empty() {
+                true
+            } else {
+                std.bytes.find(cur_slice, 0, cur_slice.len(), needle) < cur_slice.len()
             }
             let should_jump = if invert { !matched } else { matched }
             let elapsed_us = (std.perf.now_ns() - t0) / 1000
@@ -230,7 +214,7 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
                 }
                 if found_idx is .Some(dest) {
                     jumps += 1
-                    traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: current.len(), preview: "jump -> $target_label (#$jumps)", error: "" })
+                    traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: cur_slice.len(), preview: "jump -> $target_label (#$jumps)", error: "" })
                     i = dest
                     continue
                 } else {
@@ -241,9 +225,9 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
                     break
                 }
             }
-            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: current.len(), preview: "no jump", error: "" })
+            traces.push(StepTrace { op: step.op.clone(), enabled: true, duration_us: elapsed_us, output_len: cur_slice.len(), preview: "no jump", error: "" })
             if recipe.inspect_step == i.to_i64() {
-                inspected_bytes = .Some(current.clone())
+                inspected_bytes = .Some(cur_slice.to_vec())
                 inspected_idx = i.to_i64()
             }
             if step.breakpoint {
@@ -257,10 +241,10 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
         let next_res: Result<Vec<u8>, OpError> = try {
             if is_fork {
                 let tail = recipe.steps[(i + 1)..recipe.steps.len()]
-                let fork_step = RecipeStep { op: step.op.clone(), enabled: step.enabled, breakpoint: step.breakpoint, args: eff_args }
-                .Ok(run_fork(fork_step, tail, current)?)
+                let fork_step = RecipeStep { op: step.op.clone(), enabled: step.enabled, breakpoint: step.breakpoint, args: eff_args.to_vec() }
+                .Ok(run_fork(fork_step, tail, cur_slice)?)
             } else {
-                .Ok(run_op(step.op, eff_args, current)?)
+                .Ok(run_op(canon, eff_args, cur_slice)?)
             }
         } catch {
             e => .Err(e)
@@ -279,6 +263,8 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
                     error: "",
                 })
                 current = next_bytes
+                has_owned = true
+                last_op = canon
                 if recipe.inspect_step == i.to_i64() {
                     inspected_bytes = .Some(current.clone())
                     inspected_idx = i.to_i64()
@@ -310,7 +296,7 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
     let total_us = (std.perf.now_ns() - total_t0) / 1000
     let final_out = match move inspected_bytes {
         .Some(b) => b,
-        .None => current,
+        .None => if has_owned { current } else { input.to_vec() },
     }
     let is_utf8 = true
     if !final_out.is_empty() {
@@ -319,7 +305,7 @@ pub fn bake(recipe: Recipe, input: [u8]) -> BakeOutcome {
         }
     }
     let out_len = final_out.len()
-    let mime = detect_mime_type(final_out)
+    let mime = detect_mime_type_known_utf8(final_out, is_utf8, last_op)
     BakeOutcome {
         meta: BakeMeta {
             ok,
@@ -344,6 +330,41 @@ pub fn encode_envelope(meta: BakeMeta, output: [u8]) -> Vec<u8> {
     env.push_str(meta_json)
     env.push_bytes(output)
     std.bytes.Bytes.into_vec(move env)
+}
+
+pub fn bake_outcome_from_json(recipe_json: [u8], input: [u8]) -> (Vec<u8>, Vec<u8>) {
+    let parsed: Result<Recipe, OpError> = try {
+        let r = std.json.decode_bytes<Recipe>(recipe_json) catch {
+            b => fail OpError { message: "invalid recipe JSON: ${b.format_in(recipe_json)}" }
+        }
+        .Ok(r)
+    } catch {
+        e => .Err(e)
+    }
+    match move parsed {
+        .Ok(recipe) => {
+            let outcome = bake(recipe, input)
+            let meta_str = std.json.encode(outcome.meta)
+            let meta_bytes = std.bytes.Bytes.into_vec(std.text.into_bytes(move meta_str))
+            (meta_bytes, move outcome.output)
+        }
+        .Err(e) => {
+            let meta = BakeMeta {
+                ok: false,
+                error: e.message,
+                error_step: -1,
+                stopped_at_step: -1,
+                inspected_step: -1,
+                detected_mime: "text/plain",
+                output_is_utf8: true,
+                output_len: 0,
+                total_duration_us: 0,
+                steps: [],
+            }
+            let meta_str = std.json.encode(meta)
+            (std.bytes.Bytes.into_vec(std.text.into_bytes(move meta_str)), [])
+        }
+    }
 }
 
 pub fn bake_from_json(recipe_json: [u8], input: [u8]) -> Vec<u8> {

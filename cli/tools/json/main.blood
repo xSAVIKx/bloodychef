@@ -83,19 +83,30 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let b = std.bytes.Bytes.with_capacity(data.len())
         let in_str = false
         let esc = false
+        let run_start: u64 = 0
+        let in_run = false
+        let n = data.len()
         let k: u64 = 0
-        while k < data.len() {
+        while k < n {
             let ch = data[k]
             if in_str {
-                b.push_byte(ch)
                 if esc { esc = false } else if ch == '\\' { esc = true } else if ch == '"' { in_str = false }
             } else if ch == '"' {
+                if !in_run { run_start = k; in_run = true }
                 in_str = true
-                b.push_byte(ch)
-            } else if !is_ws(ch) {
-                b.push_byte(ch)
+            } else if is_ws(ch) {
+                if in_run {
+                    b.push_bytes(data[run_start..k])
+                    in_run = false
+                }
+            } else if !in_run {
+                run_start = k
+                in_run = true
             }
             k += 1
+        }
+        if in_run {
+            b.push_bytes(data[run_start..n])
         }
         std.bytes.Bytes.into_vec(move b)
     }

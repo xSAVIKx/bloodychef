@@ -16,18 +16,34 @@ interface OutputPaneProps {
 }
 
 const decoder = new TextDecoder("utf-8", { fatal: false });
+const EMPTY_BYTES = new Uint8Array(0);
+const MAX_TEXT_PREVIEW_BYTES = 512 * 1024;
 
 export function OutputPane(props: OutputPaneProps) {
-  const bytes = props.result?.output ?? new Uint8Array();
+  const bytes = props.result?.output ?? EMPTY_BYTES;
   const meta = props.result?.meta ?? null;
+
+  const isTruncatedText =
+    Boolean(meta?.output_is_utf8) && props.mode === "text" && bytes.length > MAX_TEXT_PREVIEW_BYTES;
 
   const textOutput = useMemo(() => {
     if (!props.result || bytes.length === 0) return "";
     if (!meta?.output_is_utf8 && props.mode === "text") {
       return formatHexDump(bytes);
     }
+    if (bytes.length > MAX_TEXT_PREVIEW_BYTES) {
+      return (
+        decoder.decode(bytes.subarray(0, MAX_TEXT_PREVIEW_BYTES)) +
+        `\n\n… (Showing first 512 KiB of ${formatBytes(bytes.length)} — Copy or Save for full output)`
+      );
+    }
     return decoder.decode(bytes);
   }, [props.result, bytes, meta?.output_is_utf8, props.mode]);
+
+  const previewDoc = useMemo(() => {
+    if (props.mode !== "preview" || !bytes.length) return "";
+    return decoder.decode(bytes);
+  }, [props.mode, bytes]);
 
   const hexOutput = useMemo(() => {
     if (props.mode !== "hex") return "";
@@ -35,9 +51,9 @@ export function OutputPane(props: OutputPaneProps) {
   }, [bytes, props.mode]);
 
   const highlighted = useMemo(() => {
-    if (props.mode !== "text" || !meta?.output_is_utf8) return null;
+    if (props.mode !== "text" || !meta?.output_is_utf8 || isTruncatedText) return null;
     return highlightForMime(textOutput, meta?.detected_mime);
-  }, [props.mode, meta?.output_is_utf8, meta?.detected_mime, textOutput]);
+  }, [props.mode, meta?.output_is_utf8, meta?.detected_mime, textOutput, isTruncatedText]);
 
   const isHtmlLike =
     meta?.detected_mime === "text/html" || meta?.detected_mime === "image/svg+xml";
@@ -172,7 +188,7 @@ export function OutputPane(props: OutputPaneProps) {
             class="preview-frame"
             sandbox=""
             title="Sandboxed HTML or SVG output preview"
-            srcDoc={decoder.decode(bytes)}
+            srcDoc={previewDoc}
           />
         ) : (
           <pre class="output-area wrap-on">

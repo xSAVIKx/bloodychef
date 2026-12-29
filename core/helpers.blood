@@ -117,26 +117,33 @@ pub fn encode_hex_bytes(input: [u8], case: std.enc.Case, delim: Option<u8>) -> V
     if n == 0 {
         return []
     }
-    let cap = match delim {
-        .Some(_) => n * 3 - 1,
-        .None => n * 2,
-    }
-    let out = std.bytes.Bytes.with_capacity(cap)
-    let i: u64 = 0
-    while i < n {
-        if i > 0 {
-            if delim is .Some(d) {
-                out.push_byte(d)
-            }
+    match delim {
+        .None => {
+            let s = std.enc.hex_str_in(input, case)
+            return std.bytes.Bytes.into_vec(std.text.into_bytes(move s))
         }
-        let byte = input[i]
-        let hi = (byte >> 4).to_u64()
-        let lo = (byte & 0x0f).to_u64()
-        out.push_byte(std.enc.hex_digit_in(hi, case))
-        out.push_byte(std.enc.hex_digit_in(lo, case))
-        i += 1
+        .Some(d) => {
+            let cap = n * 3 - 1
+            let lut: [u8; 16] = match case {
+                std.enc.Case.Lower => ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'],
+                std.enc.Case.Upper => ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'],
+            }
+            let out: Vec<u8> = Vec.with_capacity(cap)
+            let _ = out.write_spare_u8(cap) { w =>
+                let i: u64 = 0
+                while i < n {
+                    if i > 0 {
+                        w.push(d)
+                    }
+                    let byte = input[i]
+                    w.push(lut[(byte >> 4).to_u64()])
+                    w.push(lut[(byte & 0x0f).to_u64()])
+                    i += 1
+                }
+            }
+            out
+        }
     }
-    std.bytes.Bytes.into_vec(move out)
 }
 
 pub fn encode_u64_hex(val: u64, width: u64, case: std.enc.Case) -> Vec<u8> {
@@ -145,46 +152,43 @@ pub fn encode_u64_hex(val: u64, width: u64, case: std.enc.Case) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move b)
 }
 
-fn clean_hex_input(input: [u8]) -> Vec<u8> fails { OpError } {
-    let out = std.bytes.Bytes.with_capacity(input.len())
-    let i: u64 = 0
+pub fn decode_hex_bytes(input: [u8]) -> Vec<u8> fails { OpError } {
     let n = input.len()
+    if n == 0 {
+        return []
+    }
+    let out = std.bytes.Bytes.with_capacity(n / 2)
+    let have_hi = false
+    let hi: u8 = 0
+    let nibbles: u64 = 0
+    let i: u64 = 0
     while i < n {
         let ch = input[i]
-        if is_ascii_ws(ch) || ch == ':' || ch == '-' || ch == ',' {
-            i += 1
-            continue
-        }
         if ch == '0' && i + 1 < n && (input[i + 1] == 'x' || input[i + 1] == 'X') {
             i += 2
             continue
         }
-        if std.enc.hex_nibble(ch).is_none() {
-            fail OpError { message: "invalid hex byte at offset $i" }
+        let v = std.enc.HEX_VALUES[ch.to_u64()]
+        if v < 16 {
+            if have_hi {
+                out.push_byte((hi << 4) | v)
+                have_hi = false
+            } else {
+                hi = v
+                have_hi = true
+            }
+            nibbles += 1
+            i += 1
+            continue
         }
-        out.push_byte(ch)
-        i += 1
+        if is_ascii_ws(ch) || ch == ':' || ch == '-' || ch == ',' {
+            i += 1
+            continue
+        }
+        fail OpError { message: "invalid hex byte at offset $i" }
     }
-    std.bytes.Bytes.into_vec(move out)
-}
-
-pub fn decode_hex_bytes(input: [u8]) -> Vec<u8> fails { OpError } {
-    let cleaned = clean_hex_input(input)?
-    let n = cleaned.len()
-    if (n % 2) != 0 {
-        fail OpError { message: "hex input has odd length ($n nibbles)" }
-    }
-    let out = std.bytes.Bytes.with_capacity(n / 2)
-    let i: u64 = 0
-    while i < n {
-        let .Some(hi) = std.enc.hex_nibble(cleaned[i]) else {
-            fail OpError { message: "invalid hex nibble at $i" }
-        }
-        let .Some(lo) = std.enc.hex_nibble(cleaned[i + 1]) else {
-            fail OpError { message: "invalid hex nibble at ${i + 1}" }
-        }
-        out.push_byte((hi << 4) | lo)
-        i += 2
+    if have_hi {
+        fail OpError { message: "hex input has odd length ($nibbles nibbles)" }
     }
     std.bytes.Bytes.into_vec(move out)
 }
@@ -199,21 +203,52 @@ pub fn decode_key_bytes(key: str, enc: str) -> Vec<u8> fails { OpError } {
 }
 
 pub fn preview_bytes(bytes: [u8], max_bytes: u64) -> str {
-    if bytes.is_empty() {
+    let total = bytes.len()
+    if total == 0 {
         return ""
     }
-    let valid_utf8 = true
-    std.bytes.validate_utf8(bytes) catch {
-        std.Malformed { .. } => { valid_utf8 = false }
+    if total <= max_bytes {
+        std.bytes.validate_utf8(bytes) catch {
+            std.Malformed { .. } => return "[binary $total bytes]"
+        }
+        return std.text.from_utf8_slice(bytes) catch {
+            std.Malformed { .. } => "[binary $total bytes]"
+        }
     }
-    if !valid_utf8 {
-        return "[binary ${bytes.len()} bytes]"
+    let take = if total < max_bytes + 4 { total } else { max_bytes + 4 }
+    let sample_end = take
+    let sample_ok = true
+    std.bytes.validate_utf8(bytes[0..sample_end]) catch {
+        std.Malformed { .. } => { sample_ok = false }
     }
-    let text = std.text.from_utf8_slice(bytes) catch {
-        std.Malformed { .. } => return "[binary ${bytes.len()} bytes]"
+    if !sample_ok {
+        // Trim up to 3 trailing bytes in case the fixed cut landed mid UTF-8 sequence.
+        let trimmed = false
+        let trim: u64 = 1
+        while trim <= 3 && sample_end > trim {
+            let cand_end = sample_end - trim
+            let ok = true
+            std.bytes.validate_utf8(bytes[0..cand_end]) catch {
+                std.Malformed { .. } => { ok = false }
+            }
+            if ok {
+                sample_end = cand_end
+                trimmed = true
+                break
+            }
+            trim += 1
+        }
+        if !trimmed {
+            return "[binary $total bytes]"
+        }
+    }
+    let text = std.text.from_utf8_slice(bytes[0..sample_end]) catch {
+        std.Malformed { .. } => return "[binary $total bytes]"
     }
     if text.len() <= max_bytes {
-        return text
+        let out = text.clone()
+        out.push("...")
+        return out
     }
     let cut = text.floor_char_boundary(max_bytes)
     let out = text[0..cut].clone()
@@ -255,9 +290,15 @@ pub fn has_prefix(hay: [u8], prefix: [u8]) -> bool {
     true
 }
 
-pub fn detect_mime_type(bytes: [u8]) -> str {
+pub fn detect_mime_type_known_utf8(bytes: [u8], is_utf8: bool, last_op: str) -> str {
     if bytes.is_empty() {
         return "text/plain"
+    }
+    match last_op {
+        "json_pretty" | "json_minify" | "csv_to_json" | "toml_to_json" | "yaml_to_json" | "cbor_to_json" | "msgpack_to_json" => return "application/json",
+        "md_to_html" => return "text/html",
+        "mermaid_to_svg" => return "image/svg+xml",
+        _ => {}
     }
     if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
         return "application/gzip"
@@ -280,11 +321,7 @@ pub fn detect_mime_type(bytes: [u8]) -> str {
     if has_prefix(bytes, [0x7f, 0x45, 0x4c, 0x46]) {
         return "application/x-elf"
     }
-    let valid_utf8 = true
-    std.bytes.validate_utf8(bytes) catch {
-        std.Malformed { .. } => { valid_utf8 = false }
-    }
-    if !valid_utf8 {
+    if !is_utf8 {
         return "application/octet-stream"
     }
     let trimmed = trim_slice(bytes)
@@ -324,4 +361,15 @@ pub fn detect_mime_type(bytes: [u8]) -> str {
         }
     }
     "text/plain"
+}
+
+pub fn detect_mime_type(bytes: [u8]) -> str {
+    if bytes.is_empty() {
+        return "text/plain"
+    }
+    let valid_utf8 = true
+    std.bytes.validate_utf8(bytes) catch {
+        std.Malformed { .. } => { valid_utf8 = false }
+    }
+    detect_mime_type_known_utf8(bytes, valid_utf8, "")
 }

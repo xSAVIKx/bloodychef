@@ -14,18 +14,28 @@ export interface HighlightToken {
   text: string;
 }
 
+function pushPlain(out: HighlightToken[], text: string): void {
+  if (!text) return;
+  const last = out[out.length - 1];
+  if (last && last.kind === "plain") {
+    last.text += text;
+  } else {
+    out.push({ kind: "plain", text });
+  }
+}
+
 export function tokenizeJson(src: string): HighlightToken[] {
   const out: HighlightToken[] = [];
   let i = 0;
   const n = src.length;
   while (i < n) {
     const ch = src[i];
-    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || "{}[]:,".includes(ch)) {
       let j = i + 1;
-      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\n" || src[j] === "\r")) {
+      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\n" || src[j] === "\r" || "{}[]:,".includes(src[j]))) {
         j += 1;
       }
-      out.push({ kind: "plain", text: src.slice(i, j) });
+      pushPlain(out, src.slice(i, j));
       i = j;
       continue;
     }
@@ -66,12 +76,7 @@ export function tokenizeJson(src: string): HighlightToken[] {
       i += 5;
       continue;
     }
-    if ("{}[]:,".includes(ch)) {
-      out.push({ kind: "punct", text: ch });
-      i += 1;
-      continue;
-    }
-    out.push({ kind: "plain", text: ch });
+    pushPlain(out, ch);
     i += 1;
   }
   return out;
@@ -92,11 +97,11 @@ export function tokenizeMarkup(src: string): HighlightToken[] {
     if (src[i] === "<") {
       const end = src.indexOf(">", i + 1);
       if (end === -1) {
-        out.push({ kind: "plain", text: src.slice(i) });
+        pushPlain(out, src.slice(i));
         break;
       }
       const tagBody = src.slice(i + 1, end);
-      out.push({ kind: "punct", text: "<" });
+      pushPlain(out, "<");
       const m = /^(\/?[A-Za-z0-9:_-]+)([\s\S]*?)(\/?)$/.exec(tagBody);
       if (!m) {
         out.push({ kind: "tag", text: tagBody });
@@ -108,30 +113,30 @@ export function tokenizeMarkup(src: string): HighlightToken[] {
           const attrRe = /([A-Za-z0-9:_-]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g;
           let am: RegExpExecArray | null;
           while ((am = attrRe.exec(attrs)) !== null) {
-            if (am.index > p) out.push({ kind: "plain", text: attrs.slice(p, am.index) });
+            if (am.index > p) pushPlain(out, attrs.slice(p, am.index));
             out.push({ kind: "attr", text: am[1] });
-            out.push({ kind: "punct", text: am[2] });
+            pushPlain(out, am[2]);
             out.push({ kind: "string", text: am[3] });
             p = am.index + am[0].length;
           }
-          if (p < attrs.length) out.push({ kind: "plain", text: attrs.slice(p) });
+          if (p < attrs.length) pushPlain(out, attrs.slice(p));
         }
-        if (m[3]) out.push({ kind: "punct", text: m[3] });
+        if (m[3]) pushPlain(out, m[3]);
       }
-      out.push({ kind: "punct", text: ">" });
+      pushPlain(out, ">");
       i = end + 1;
       continue;
     }
     const nextLt = src.indexOf("<", i);
     const stop = nextLt === -1 ? n : nextLt;
-    out.push({ kind: "plain", text: src.slice(i, stop) });
+    pushPlain(out, src.slice(i, stop));
     i = stop;
   }
   return out;
 }
 
 export function highlightForMime(src: string, mime?: string): HighlightToken[] | null {
-  if (!mime || src.length === 0 || src.length > 200_000) return null;
+  if (!mime || src.length === 0 || src.length > 50_000) return null;
   if (mime === "application/json") return tokenizeJson(src);
   if (mime === "text/html" || mime === "image/svg+xml" || mime === "application/xml") {
     return tokenizeMarkup(src);

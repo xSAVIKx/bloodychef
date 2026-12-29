@@ -22,14 +22,16 @@ pub fn run_json_pretty(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } 
 
 pub fn run_json_minify(input: [u8]) -> Vec<u8> fails { OpError } {
     validate_json_input(input)?
-    let out = std.bytes.Bytes.with_capacity(input.len())
+    let n = input.len()
+    let out = std.bytes.Bytes.with_capacity(n)
     let in_str = false
     let escaped = false
+    let run_start: u64 = 0
+    let in_run = false
     let i: u64 = 0
-    while i < input.len() {
+    while i < n {
         let ch = input[i]
         if in_str {
-            out.push_byte(ch)
             if escaped {
                 escaped = false
             } else if ch == '\\' {
@@ -38,12 +40,24 @@ pub fn run_json_minify(input: [u8]) -> Vec<u8> fails { OpError } {
                 in_str = false
             }
         } else if ch == '"' {
+            if !in_run {
+                run_start = i
+                in_run = true
+            }
             in_str = true
-            out.push_byte(ch)
-        } else if !is_ascii_ws(ch) {
-            out.push_byte(ch)
+        } else if is_ascii_ws(ch) {
+            if in_run {
+                out.push_bytes(input[run_start..i])
+                in_run = false
+            }
+        } else if !in_run {
+            run_start = i
+            in_run = true
         }
         i += 1
+    }
+    if in_run {
+        out.push_bytes(input[run_start..n])
     }
     std.bytes.Bytes.into_vec(move out)
 }
@@ -57,21 +71,21 @@ pub fn run_jwt_decode(input: [u8]) -> Vec<u8> fails { OpError } {
         fail OpError { message: "JWT must have 3 dot-separated parts (got ${parts.len()})" }
     }
     let h_bytes = std.enc.base64_decode_vec_with(
-        std.bytes.of_str(parts[0]),
+        parts[0],
         std.enc.Base64.UrlNoPad,
         std.enc.Base64Mode.Lenient,
     ) catch {
         std.Malformed { .. } => fail OpError { message: "invalid Base64url in JWT header" }
     }
     let p_bytes = std.enc.base64_decode_vec_with(
-        std.bytes.of_str(parts[1]),
+        parts[1],
         std.enc.Base64.UrlNoPad,
         std.enc.Base64Mode.Lenient,
     ) catch {
         std.Malformed { .. } => fail OpError { message: "invalid Base64url in JWT payload" }
     }
     let s_bytes = std.enc.base64_decode_vec_with(
-        std.bytes.of_str(parts[2]),
+        parts[2],
         std.enc.Base64.UrlNoPad,
         std.enc.Base64Mode.Lenient,
     ) catch {
@@ -87,7 +101,7 @@ pub fn run_jwt_decode(input: [u8]) -> Vec<u8> fails { OpError } {
     let raw_obj = "{\"header\":$h_str,\"payload\":$p_str,\"signature_hex\":\"$sig_hex\"}"
     let out = std.bytes.Bytes.with_capacity(raw_obj.len() * 2)
     let opts = std.json.PrettyOptions { indent: 2 }
-    std.json.format_pretty_into(std.bytes.of_str(raw_obj), opts, mut out) catch {
+    std.json.format_pretty_into(raw_obj, opts, mut out) catch {
         std.json.Bad { .. } => {
             return std.bytes.of_str("Header:\n$h_str\n\nPayload:\n$p_str\n\nSignature (hex):\n$sig_hex")
         }
@@ -314,10 +328,11 @@ pub fn run_swap_endianness(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpErro
 }
 
 fn push_csv_field(mut out: std.bytes.Bytes, raw: str, delim: u8) {
-    let bs = std.bytes.of_str(raw)
+    let bs: [u8] = raw
+    let n = bs.len()
     let needs_q = false
     let i: u64 = 0
-    while i < bs.len() {
+    while i < n {
         let b = bs[i]
         if b == delim || b == '"' || b == '\n' || b == '\r' {
             needs_q = true
@@ -330,14 +345,17 @@ fn push_csv_field(mut out: std.bytes.Bytes, raw: str, delim: u8) {
         return
     }
     out.push_byte('"')
-    let j: u64 = 0
-    while j < bs.len() {
-        if bs[j] == '"' {
-            out.push_str("\"\"")
-        } else {
-            out.push_byte(bs[j])
+    let start: u64 = 0
+    while start < n {
+        let q = std.bytes.find_byte(bs, start, n, '"')
+        if q > start {
+            out.push_bytes(bs[start..q])
         }
-        j += 1
+        if q >= n {
+            break
+        }
+        out.push_str("\"\"")
+        start = q + 1
     }
     out.push_byte('"')
 }
@@ -373,8 +391,8 @@ pub fn run_json_to_csv(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } 
         fail OpError { message: "json_to_csv expects a JSON array of objects" }
     }
     let headers: Vec<str> = []
-    let seen: Set<str> = Set.new()
-    let rows: Vec<Map<str, str>> = []
+    let header_idx: Map<str, u64> = Map.new()
+    let rows: Vec<Vec<str>> = []
     let elem_cur = cur
     while true {
         let next_opt = elem_cur.next_elem() catch {
@@ -387,7 +405,12 @@ pub fn run_json_to_csv(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } 
         if ik != std.json.Kind.Object {
             fail OpError { message: "json_to_csv expects each array element to be a JSON object" }
         }
-        let row_map: Map<str, str> = Map.new()
+        let row_cells: Vec<str> = Vec.with_capacity(headers.len())
+        let pre: u64 = 0
+        while pre < headers.len() {
+            row_cells.push("")
+            pre += 1
+        }
         let obj = item
         while true {
             let f_opt = obj.next_field() catch {
@@ -397,16 +420,31 @@ pub fn run_json_to_csv(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } 
             let key = f.key_str() catch {
                 b => fail OpError { message: "invalid JSON key: ${b.format_in(input)}" }
             }
-            if seen.insert(key.clone()) {
-                headers.push(key.clone())
+            let col_idx: u64 = match header_idx.lookup(key) {
+                .Some(idx) => idx,
+                .None => {
+                    let idx = headers.len()
+                    header_idx.insert(key.clone(), idx)
+                    headers.push(key)
+                    row_cells.push("")
+                    idx
+                }
             }
-            row_map.insert(key, json_cell_str(f.value))
+            let need = col_idx + 1
+            if row_cells.len() < need {
+                row_cells.reserve(need - row_cells.len())
+                while row_cells.len() < need {
+                    row_cells.push("")
+                }
+            }
+            row_cells[col_idx] = json_cell_str(f.value)
         }
-        rows.push(row_map)
+        rows.push(row_cells)
     }
-    let out = std.bytes.Bytes.new()
+    let hlen = headers.len()
+    let out = std.bytes.Bytes.with_capacity(input.len())
     let hi: u64 = 0
-    while hi < headers.len() {
+    while hi < hlen {
         if hi > 0 {
             out.push_byte(delim)
         }
@@ -416,13 +454,15 @@ pub fn run_json_to_csv(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } 
     let ri: u64 = 0
     while ri < rows.len() {
         out.push_byte('\n')
+        let rlen = rows[ri].len()
         let ci: u64 = 0
-        while ci < headers.len() {
+        while ci < hlen {
             if ci > 0 {
                 out.push_byte(delim)
             }
-            let cell = rows[ri].lookup(headers[ci]) ?? ""
-            push_csv_field(mut out, cell, delim)
+            if ci < rlen {
+                push_csv_field(mut out, rows[ri][ci], delim)
+            }
             ci += 1
         }
         ri += 1

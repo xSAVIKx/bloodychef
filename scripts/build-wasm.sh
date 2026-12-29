@@ -6,8 +6,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 MODE="--release"
+OPT_FLAGS=("--opt" "3" "--lto" "full")
 if [ "${1:-}" = "--dev" ]; then
   MODE="--dev"
+  OPT_FLAGS=()
 elif [ "${1:-}" = "--release" ] || [ -z "${1:-}" ]; then
   MODE="--release"
 else
@@ -16,7 +18,7 @@ else
 fi
 
 mkdir -p dist web/public
-blood build bloodychef.wasm.root "$MODE" --emit cdylib --target wasm32-unknown-unknown -o dist/bloodychef.wasm
+blood build bloodychef.wasm.root "$MODE" "${OPT_FLAGS[@]}" --emit cdylib --target wasm32-unknown-unknown -o dist/bloodychef.wasm
 cp dist/bloodychef.wasm web/public/bloodychef.wasm
 
 RAW_BYTES=$(wc -c < dist/bloodychef.wasm | tr -d ' ')

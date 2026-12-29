@@ -57,21 +57,27 @@ export function OpPickerDialog(props: OpPickerDialogProps) {
     return ["All", "Favorites", ...Array.from(seen)];
   }, [props.catalog]);
 
+  const indexedCatalog = useMemo(
+    () =>
+      props.catalog.map((op) => ({
+        op,
+        searchText: `${op.name} ${op.id} ${op.description} ${op.category} ${op.aliases.join(" ")}`.toLowerCase(),
+      })),
+    [props.catalog],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return props.catalog.filter((op) => {
-      if (category === "Favorites" && !props.favorites.includes(op.id)) return false;
-      if (category !== "All" && category !== "Favorites" && op.category !== category) return false;
-      if (!q) return true;
-      return (
-        op.name.toLowerCase().includes(q) ||
-        op.id.toLowerCase().includes(q) ||
-        op.description.toLowerCase().includes(q) ||
-        op.category.toLowerCase().includes(q) ||
-        op.aliases.some((a) => a.toLowerCase().includes(q))
-      );
-    });
-  }, [props.catalog, props.favorites, query, category]);
+    const out: OpMeta[] = [];
+    for (const item of indexedCatalog) {
+      const op = item.op;
+      if (category === "Favorites" && !props.favorites.includes(op.id)) continue;
+      if (category !== "All" && category !== "Favorites" && op.category !== category) continue;
+      if (q && !item.searchText.includes(q)) continue;
+      out.push(op);
+    }
+    return out;
+  }, [indexedCatalog, props.favorites, query, category]);
 
   return (
     <dialog

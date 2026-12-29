@@ -1,5 +1,43 @@
 namespace bloodychef.tool.gz
 
+fn read_chunk(in_fd: Option<std.os.Fd>, mut buf: std.bytes.Bytes, max_bytes: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    match in_fd {
+        .Some(fd) => std.sys.Fs.read_some_max(fd, mut buf, max_bytes)?,
+        .None => std.sys.Stdio.read_in_max(mut buf, max_bytes)?,
+    }
+}
+
+fn write_chunk(out_fd: Option<std.os.Fd>, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if bytes.is_empty() {
+        return
+    }
+    match out_fd {
+        .Some(fd) => std.sys.Fs.write_all(fd, bytes)?,
+        .None => std.sys.Stdio.write_out(bytes)?,
+    }
+}
+
+fn close_opt(move fd_opt: Option<std.os.Fd>) needs { std.sys.Fs } {
+    match move fd_opt {
+        .Some(fd) => std.sys.Fs.close(move fd) catch {
+            e => {
+                let _ = e
+            }
+        },
+        .None => {}
+    }
+}
+
+fn can_stream(in_path: Option<str>, out_path: Option<str>) -> bool {
+    match in_path {
+        .Some(ip) => match out_path {
+            .Some(op) => ip != op,
+            .None => true,
+        },
+        .None => true,
+    }
+}
+
 fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     let decompress = false
@@ -38,6 +76,77 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 0
         }
         i += 1
+    }
+    if decompress && can_stream(in_path, out_path) {
+        let in_fd: Option<std.os.Fd> = match in_path {
+            .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }),
+            .None => .None,
+        }
+        defer close_opt(move in_fd)
+        let out_fd: Option<std.os.Fd> = match out_path {
+            .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }),
+            .None => .None,
+        }
+        defer close_opt(move out_fd)
+        let dec = std.compress.gzip.Decoder.new()
+        let in_buf = std.bytes.Bytes.with_capacity(262144)
+        let out_vec: Vec<u8> = Vec.with_capacity(262144)
+        while true {
+            in_buf.clear()
+            let got = read_chunk(in_fd, mut in_buf, 262144) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            if got == 0 { break }
+            let view = in_buf.view_of()
+            let pos: u64 = 0
+            while pos < view.len() {
+                out_vec.clear()
+                let (taken, prod) = dec.push_bounded(view[pos..view.len()], 262144, mut out_vec) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                write_chunk(out_fd, out_vec) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if taken == 0 && prod == 0 { break }
+                pos += taken
+            }
+        }
+        while !dec.is_finished() {
+            out_vec.clear()
+            let prod = dec.finish_bounded(262144, mut out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            write_chunk(out_fd, out_vec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            if prod == 0 && !dec.is_finished() { break }
+        }
+        return 0
     }
     let data: Vec<u8> = match in_path {
         .Some(p) => std.sys.Fs.read(p) catch {

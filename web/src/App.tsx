@@ -73,6 +73,7 @@ function buildDefaultStep(op: OpMeta): RecipeStep {
 export function App() {
   const clientRef = useRef<ChefClient | null>(null);
   const bakeSeqRef = useRef(0);
+  const magicSeqRef = useRef(0);
 
   const [prefs, setPrefs] = useState<UserPrefs>(() => loadPrefs());
   const [catalog, setCatalog] = useState<OpMeta[]>([]);
@@ -198,11 +199,12 @@ export function App() {
 
   useEffect(() => {
     if (!ready || !prefs.autoBake) return;
+    const delay = inputBytes.length > 65536 ? 200 : 60;
     const timer = setTimeout(() => {
       void runBake();
-    }, 60);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [ready, prefs.autoBake, runBake]);
+  }, [ready, prefs.autoBake, inputBytes.length, runBake]);
 
   useEffect(() => {
     const client = clientRef.current;
@@ -210,11 +212,16 @@ export function App() {
       setMagic([]);
       return;
     }
+    const seq = ++magicSeqRef.current;
     const timer = setTimeout(() => {
       client
-        .magic(inputBytes.subarray(0, Math.min(inputBytes.length, 64 * 1024)))
-        .then((suggs) => setMagic(suggs))
-        .catch(() => setMagic([]));
+        .magic(inputBytes)
+        .then((suggs) => {
+          if (seq === magicSeqRef.current) setMagic(suggs);
+        })
+        .catch(() => {
+          if (seq === magicSeqRef.current) setMagic([]);
+        });
     }, 150);
     return () => clearTimeout(timer);
   }, [ready, inputBytes]);
@@ -355,7 +362,7 @@ export function App() {
     if (!result) return;
     const mime = result.meta.detected_mime || (result.meta.output_is_utf8 ? "text/plain" : "application/octet-stream");
     const ext = MIME_EXT[mime] ?? (result.meta.output_is_utf8 ? "txt" : "bin");
-    const blob = new Blob([result.output.slice()], { type: mime });
+    const blob = new Blob([result.output as BlobPart], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

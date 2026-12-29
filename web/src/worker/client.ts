@@ -9,9 +9,12 @@ export class ChefClient {
   private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, PendingCall>();
+  private lastSentInput: Uint8Array | null = null;
+  private inputRev = 0;
 
   private ensureWorker(): Worker {
     if (!this.worker) {
+      this.lastSentInput = null;
       this.worker = new Worker(new URL("./chef.worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (ev: MessageEvent) => {
         const data = ev.data as { id: number; ok: boolean; error?: string };
@@ -30,6 +33,7 @@ export class ChefClient {
         this.pending.clear();
         this.worker?.terminate();
         this.worker = null;
+        this.lastSentInput = null;
       };
     }
     return this.worker;
@@ -45,21 +49,32 @@ export class ChefClient {
     });
   }
 
+  private prepareInput(input: Uint8Array): { payload: Record<string, unknown>; transfer: Transferable[] } {
+    this.ensureWorker();
+    if (this.lastSentInput === input && this.inputRev > 0) {
+      return { payload: { inputRev: this.inputRev }, transfer: [] };
+    }
+    this.inputRev += 1;
+    this.lastSentInput = input;
+    const copy = input.slice();
+    return { payload: { inputRev: this.inputRev, input: copy }, transfer: [copy.buffer] };
+  }
+
   async init(): Promise<{ catalog: OpMeta[]; wasmSize: number }> {
     const wasmUrl = new URL("./bloodychef.wasm", document.baseURI).href;
     return this.call<{ catalog: OpMeta[]; wasmSize: number }>({ type: "init", wasmUrl });
   }
 
   async bake(recipe: WireRecipe, input: Uint8Array): Promise<BakeResult> {
-    const copy = input.slice();
-    return this.call<BakeResult>({ type: "bake", recipe, input: copy }, [copy.buffer]);
+    const { payload, transfer } = this.prepareInput(input);
+    return this.call<BakeResult>({ type: "bake", recipe, ...payload }, transfer);
   }
 
   async magic(input: Uint8Array): Promise<MagicSuggestion[]> {
-    const copy = input.slice();
+    const { payload, transfer } = this.prepareInput(input);
     const res = await this.call<{ suggestions: MagicSuggestion[] }>(
-      { type: "magic", input: copy },
-      [copy.buffer],
+      { type: "magic", ...payload },
+      transfer,
     );
     return res.suggestions;
   }
@@ -69,6 +84,7 @@ export class ChefClient {
       this.worker.terminate();
       this.worker = null;
     }
+    this.lastSentInput = null;
     const err = new Error("Cancelled");
     for (const p of this.pending.values()) p.reject(err);
     this.pending.clear();

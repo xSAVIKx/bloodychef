@@ -20,6 +20,12 @@ for (const name of [
   "chef_root",
   "chef_catalog",
   "chef_bake",
+  "chef_bake_split",
+  "chef_bake_meta_len",
+  "chef_bake_meta_copy",
+  "chef_bake_out_len",
+  "chef_bake_out_copy",
+  "chef_bake_free",
   "chef_magic",
   "chef_buf_len",
   "chef_buf_copy",
@@ -217,6 +223,27 @@ const badRecipe = withWasmBytes("{not json", (ptr, len) =>
   decodeEnvelope(readAndFreeBuf(e.chef_bake(ptr, len, 0, 0))),
 );
 assert.equal(badRecipe.meta.ok, false);
+
+// 5a. Split bake handle parity & double-free safety
+const splitHandle = withWasmBytes(
+  encoder.encode(JSON.stringify({ steps: [{ op: "to_base64", enabled: true, args: [] }] })),
+  (rPtr, rLen) => withWasmBytes(sample, (iPtr, iLen) => e.chef_bake_split(rPtr, rLen, iPtr, iLen)),
+);
+assert.notEqual(splitHandle, 0n);
+const splitMetaLen = Number(e.chef_bake_meta_len(splitHandle));
+const splitMetaPtr = e.blood_alloc(splitMetaLen, 16) >>> 0;
+assert.equal(Number(e.chef_bake_meta_copy(splitHandle, 0n, splitMetaPtr, splitMetaLen)), splitMetaLen);
+const splitMeta = JSON.parse(decoder.decode(memBytes().subarray(splitMetaPtr, splitMetaPtr + splitMetaLen)));
+e.blood_free(splitMetaPtr, splitMetaLen);
+assert.equal(splitMeta.ok, true);
+const splitOutLen = Number(e.chef_bake_out_len(splitHandle));
+const splitOutPtr = e.blood_alloc(splitOutLen, 16) >>> 0;
+assert.equal(Number(e.chef_bake_out_copy(splitHandle, 0n, splitOutPtr, splitOutLen)), splitOutLen);
+const splitOut = decoder.decode(memBytes().subarray(splitOutPtr, splitOutPtr + splitOutLen));
+e.blood_free(splitOutPtr, splitOutLen);
+assert.equal(splitOut, sample.toString("base64"));
+assert.equal(e.chef_bake_free(splitHandle), 1);
+assert.equal(e.chef_bake_free(splitHandle), 0);
 
 // 5b. Extra hash, compression, flow, breakpoint, inspect_step, and package ops
 for (const [op, nodeAlg] of [

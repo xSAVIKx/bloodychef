@@ -4,8 +4,15 @@ import type { ChefClient } from "../worker/client";
 interface BenchRow {
   name: string;
   wasmMs: number;
+  pureWasmMs: number;
   jsMs: number | null;
   throughput: string;
+}
+
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
 interface BenchDialogProps {
@@ -153,17 +160,34 @@ export function BenchDialog(props: BenchDialogProps) {
 
       const next: BenchRow[] = [];
       for (const c of cases) {
-        const t0 = performance.now();
-        const r = await props.client.bake({ steps: c.steps, inspect_step: -1 }, c.input);
-        const wasmMs = performance.now() - t0;
-        if (!r.meta.ok) throw new Error(`${c.name}: ${r.meta.error}`);
+        const recipe = { steps: c.steps, inspect_step: -1 };
+        // Warmup run (also primes worker input cache)
+        const wr = await props.client.bake(recipe, c.input);
+        if (!wr.meta.ok) throw new Error(`${c.name}: ${wr.meta.error}`);
+
+        const totalTimes: number[] = [];
+        const pureTimes: number[] = [];
+        for (let iter = 0; iter < 5; iter += 1) {
+          const t0 = performance.now();
+          const r = await props.client.bake(recipe, c.input);
+          totalTimes.push(performance.now() - t0);
+          pureTimes.push(r.meta.total_duration_us / 1000);
+          if (!r.meta.ok) throw new Error(`${c.name}: ${r.meta.error}`);
+        }
+        const wasmMs = median(totalTimes);
+        const pureWasmMs = median(pureTimes);
 
         let jsMs: number | null = null;
         if (c.jsFn) {
           try {
-            const j0 = performance.now();
             await c.jsFn();
-            jsMs = performance.now() - j0;
+            const jt: number[] = [];
+            for (let iter = 0; iter < 5; iter += 1) {
+              const j0 = performance.now();
+              await c.jsFn();
+              jt.push(performance.now() - j0);
+            }
+            jsMs = median(jt);
           } catch {
             jsMs = null;
           }
@@ -172,6 +196,7 @@ export function BenchDialog(props: BenchDialogProps) {
         next.push({
           name: c.name,
           wasmMs,
+          pureWasmMs,
           jsMs,
           throughput: `${(mib / (wasmMs / 1000)).toFixed(1)} MiB/s`,
         });
@@ -241,7 +266,10 @@ export function BenchDialog(props: BenchDialogProps) {
                   return (
                     <tr key={r.name}>
                       <td>{r.name}</td>
-                      <td>{r.wasmMs.toFixed(2)} ms</td>
+                      <td>
+                        {r.wasmMs.toFixed(2)} ms
+                        {r.pureWasmMs > 0 && <span class="muted"> ({r.pureWasmMs.toFixed(2)} WASM)</span>}
+                      </td>
                       <td>{r.jsMs !== null ? `${r.jsMs.toFixed(2)} ms` : "—"}</td>
                       <td>{ratio}</td>
                     </tr>

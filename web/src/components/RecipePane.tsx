@@ -1,3 +1,4 @@
+import { useMemo } from "preact/hooks";
 import { formatBytes, formatDurationUs } from "../lib/format";
 import type { OpMeta, RecipeStep, StepTrace } from "../types";
 
@@ -24,7 +25,7 @@ function getArgValue(step: RecipeStep, key: string, fallback: string): string {
 }
 
 export function RecipePane(props: RecipePaneProps) {
-  const opMap = new Map(props.catalog.map((o) => [o.id, o]));
+  const opMap = useMemo(() => new Map(props.catalog.map((o) => [o.id, o])), [props.catalog]);
 
   return (
     <section class="pane" aria-label="Recipe">

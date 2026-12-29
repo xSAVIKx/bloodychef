@@ -1,5 +1,23 @@
 namespace bloodychef.tool.hash
 
+fn read_chunk(in_fd: Option<std.os.Fd>, mut buf: std.bytes.Bytes, max_bytes: u64) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    match in_fd {
+        .Some(fd) => std.sys.Fs.read_some_max(fd, mut buf, max_bytes)?,
+        .None => std.sys.Stdio.read_in_max(mut buf, max_bytes)?,
+    }
+}
+
+fn close_opt(move fd_opt: Option<std.os.Fd>) needs { std.sys.Fs } {
+    match move fd_opt {
+        .Some(fd) => std.sys.Fs.close(move fd) catch {
+            e => {
+                let _ = e
+            }
+        },
+        .None => {}
+    }
+}
+
 fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     let alg = "sha256"
@@ -29,40 +47,117 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
         i += 1
     }
-    let data: Vec<u8> = match in_path {
-        .Some(p) => std.sys.Fs.read(p) catch {
-            e => {
-                std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
-                return 1
-            }
-        },
-        .None => {
-            let b = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch {
+    let hex: str = if alg == "sha1" || alg == "sha256" || alg == "sha512" || alg == "blake2b" || alg == "blake3" {
+        let in_fd: Option<std.os.Fd> = match in_path {
+            .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
                 e => {
                     std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
                     return 1
                 }
+            }),
+            .None => .None,
+        }
+        defer close_opt(move in_fd)
+        let buf = std.bytes.Bytes.with_capacity(262144)
+        if alg == "sha1" {
+            let h = std.crypto.Sha1.new()
+            let total: u64 = 0
+            while true {
+                buf.clear()
+                let got = read_chunk(in_fd, mut buf, 262144) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if got == 0 { break }
+                total += got
+                if total >= (1u64 << 61) {
+                    std.sys.Stdio.eprintln("bchef-hash: input too large for SHA-1")
+                    return 1
+                }
+                h.update(buf.view_of())
             }
-            std.bytes.Bytes.into_vec(move b)
-        }
-    }
-    let hex: str = match alg {
-        "md5" => std.enc.hex_str(std.crypto.md5(data)),
-        "sha1" => {
-            if data.len() >= (1u64 << 61) {
-                std.sys.Stdio.eprintln("bchef-hash: input too large for SHA-1")
-                return 1
+            std.enc.hex_str(h.finish())
+        } else if alg == "sha256" {
+            let h = std.crypto.Sha256.new()
+            while true {
+                buf.clear()
+                let got = read_chunk(in_fd, mut buf, 262144) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if got == 0 { break }
+                h.update(buf.view_of())
             }
-            std.enc.hex_str(std.crypto.sha1(data))
+            std.enc.hex_str(h.finish())
+        } else if alg == "sha512" {
+            let h = std.crypto.Sha512.new()
+            while true {
+                buf.clear()
+                let got = read_chunk(in_fd, mut buf, 262144) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if got == 0 { break }
+                h.update(buf.view_of())
+            }
+            std.enc.hex_str(h.finish())
+        } else if alg == "blake2b" {
+            let h = std.crypto.Blake2b.new()
+            while true {
+                buf.clear()
+                let got = read_chunk(in_fd, mut buf, 262144) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if got == 0 { break }
+                h.update(buf.view_of())
+            }
+            std.enc.hex_str(h.finish())
+        } else {
+            let h = std.hash.Blake3.new()
+            while true {
+                buf.clear()
+                let got = read_chunk(in_fd, mut buf, 262144) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                if got == 0 { break }
+                h.update(buf.view_of())
+            }
+            std.enc.hex_str(h.finish())
         }
-        "sha256" => std.enc.hex_str(std.crypto.sha256(data)),
-        "sha512" => std.enc.hex_str(std.crypto.sha512(data)),
-        "blake2b" => std.enc.hex_str(std.crypto.blake2b_512(data)),
-        "blake3" => std.enc.hex_str(std.hash.blake3(data)),
-        _ => {
-            std.sys.Stdio.eprintln("bchef-hash: unknown algorithm '$alg'")
-            return 1
+    } else if alg == "md5" {
+        let data: Vec<u8> = match in_path {
+            .Some(p) => std.sys.Fs.read(p) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                    return 1
+                }
+            },
+            .None => {
+                let b = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch {
+                    e => {
+                        std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                        return 1
+                    }
+                }
+                std.bytes.Bytes.into_vec(move b)
+            }
         }
+        std.enc.hex_str(std.crypto.md5(data))
+    } else {
+        std.sys.Stdio.eprintln("bchef-hash: unknown algorithm '$alg'")
+        return 1
     }
     let out = std.bytes.of_str(hex)
     match out_path {

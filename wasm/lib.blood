@@ -4,8 +4,20 @@ struct BufBox {
     bytes: Vec<u8>
 }
 
+struct BakeBox {
+    meta: Vec<u8>,
+    output: Vec<u8>,
+}
+
 fn store_vec(move v: Vec<u8>) -> u64 {
     match std.hot.try_box_new(BufBox { bytes: move v }) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+
+fn store_bake(move meta: Vec<u8>, move output: Vec<u8>) -> u64 {
+    match std.hot.try_box_new(BakeBox { meta: move meta, output: move output }) {
         .Ok(h) => h,
         .Err(_) => 0,
     }
@@ -34,28 +46,28 @@ pub fn chef_buf_len(handle: u64) -> u64 {
     std.hot.try_with_box<BufBox, u64>(handle) { b => b.bytes.len() } ?? 0
 }
 
+fn copy_bytes_leased(src: [u8], offset: u64, mut dst: [u8]) -> u64 {
+    let src_len = src.len()
+    if offset >= src_len || dst.is_empty() {
+        return 0
+    }
+    std.slice.copy_bytes(mut dst, src[offset..src_len])
+}
+
 @export("chef_buf_copy")
 pub fn chef_buf_copy(handle: u64, offset: u64, mut dst: [u8]) -> u64 {
     if handle == 0 || dst.is_empty() {
         return 0
     }
-    let copied: u64 = 0
-    let _ = std.hot.try_with_box<BufBox, u64>(handle) { b =>
-        let src_len = b.bytes.len()
-        if offset >= src_len {
-            return 0
+    match std.hot.try_box_lease<BufBox>(handle, std.hot.box_key<BufBox>()) {
+        .Claimed(pair) => {
+            let (lease, b) = move pair
+            let n = copy_bytes_leased(b.bytes, offset, mut dst)
+            std.hot.box_restore<BufBox>(move lease, move b)
+            n
         }
-        let avail = src_len - offset
-        let n = if dst.len() < avail { dst.len() } else { avail }
-        let i: u64 = 0
-        while i < n {
-            dst[i] = b.bytes[offset + i]
-            i += 1
-        }
-        copied = n
-        n
+        .Invalid | .Busy => 0,
     }
-    copied
 }
 
 @export("chef_buf_free")
@@ -64,6 +76,68 @@ pub fn chef_buf_free(handle: u64) -> u32 {
         return 0
     }
     if std.hot.try_box_drop<BufBox>(handle) { 1 } else { 0 }
+}
+
+@export("chef_bake_split")
+pub fn chef_bake_split(recipe_json: [u8], input: [u8]) -> u64 {
+    let (meta, output) = bloodychef.core.bake_outcome_from_json(recipe_json, input)
+    store_bake(move meta, move output)
+}
+
+@export("chef_bake_meta_len")
+pub fn chef_bake_meta_len(handle: u64) -> u64 {
+    if handle == 0 {
+        return 0
+    }
+    std.hot.try_with_box<BakeBox, u64>(handle) { b => b.meta.len() } ?? 0
+}
+
+@export("chef_bake_meta_copy")
+pub fn chef_bake_meta_copy(handle: u64, offset: u64, mut dst: [u8]) -> u64 {
+    if handle == 0 || dst.is_empty() {
+        return 0
+    }
+    match std.hot.try_box_lease<BakeBox>(handle, std.hot.box_key<BakeBox>()) {
+        .Claimed(pair) => {
+            let (lease, b) = move pair
+            let n = copy_bytes_leased(b.meta, offset, mut dst)
+            std.hot.box_restore<BakeBox>(move lease, move b)
+            n
+        }
+        .Invalid | .Busy => 0,
+    }
+}
+
+@export("chef_bake_out_len")
+pub fn chef_bake_out_len(handle: u64) -> u64 {
+    if handle == 0 {
+        return 0
+    }
+    std.hot.try_with_box<BakeBox, u64>(handle) { b => b.output.len() } ?? 0
+}
+
+@export("chef_bake_out_copy")
+pub fn chef_bake_out_copy(handle: u64, offset: u64, mut dst: [u8]) -> u64 {
+    if handle == 0 || dst.is_empty() {
+        return 0
+    }
+    match std.hot.try_box_lease<BakeBox>(handle, std.hot.box_key<BakeBox>()) {
+        .Claimed(pair) => {
+            let (lease, b) = move pair
+            let n = copy_bytes_leased(b.output, offset, mut dst)
+            std.hot.box_restore<BakeBox>(move lease, move b)
+            n
+        }
+        .Invalid | .Busy => 0,
+    }
+}
+
+@export("chef_bake_free")
+pub fn chef_bake_free(handle: u64) -> u32 {
+    if handle == 0 {
+        return 0
+    }
+    if std.hot.try_box_drop<BakeBox>(handle) { 1 } else { 0 }
 }
 
 // Keep-alive anchor so `--emit cdylib` retains every exported `chef_*` function.
@@ -80,6 +154,12 @@ pub fn root(flag: u32) -> u32 {
         let _ = chef_buf_free(h2)
         let h3 = chef_magic(one)
         let _ = chef_buf_free(h3)
+        let h4 = chef_bake_split(one, one)
+        let _ = chef_bake_meta_len(h4)
+        let _ = chef_bake_meta_copy(h4, 0, mut out)
+        let _ = chef_bake_out_len(h4)
+        let _ = chef_bake_out_copy(h4, 0, mut out)
+        let _ = chef_bake_free(h4)
     }
     0x4243_4846
 }
