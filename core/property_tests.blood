@@ -1,0 +1,161 @@
+namespace bloodychef.core
+
+fn random_bytes(mut random: std.Tape, max_len: u64) -> Vec<u8> {
+    let n = random.pick(max_len)
+    let buf = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        buf.push_byte(random.pick(256).to_u8())
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move buf)
+}
+
+test "round trip property base64 all alphabets" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 300)
+    let alphabets: Vec<str> = ["standard", "standard_nopad", "url", "url_nopad"]
+    let checked: u64 = 0
+    let i: u64 = 0
+    while i < alphabets.len() {
+        let alpha = alphabets[i].clone()
+        let enc = run_op("to_base64", [ArgKV { key: "alphabet", value: alpha.clone() }], data)?
+        let dec = run_op("from_base64", [ArgKV { key: "alphabet", value: alpha }], enc)?
+        assert dec == data
+        checked += 1
+        i += 1
+    }
+    assert checked == 4
+}
+
+test "round trip property base32 base58 binary url" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 128)
+    let b32 = run_op("to_base32", [], data)?
+    assert run_op("from_base32", [], b32)? == data
+
+    let b58 = run_op("to_base58", [], data)?
+    assert run_op("from_base58", [], b58)? == data
+
+    let bin = run_op("to_binary", [], data)?
+    assert run_op("from_binary", [], bin)? == data
+
+    let uenc = run_op("url_encode", [], data)?
+    assert run_op("url_decode", [], uenc)? == data
+}
+
+test "round trip property hex all variants" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 256)
+    let cases: Vec<str> = ["lower", "upper"]
+    let delims: Vec<str> = ["none", "space", "colon"]
+    let checked: u64 = 0
+    let ci: u64 = 0
+    while ci < cases.len() {
+        let di: u64 = 0
+        while di < delims.len() {
+            let args: Vec<ArgKV> = [
+                ArgKV { key: "case", value: cases[ci].clone() },
+                ArgKV { key: "delimiter", value: delims[di].clone() },
+            ]
+            let enc = run_op("to_hex", args, data)?
+            let dec = run_op("from_hex", [], enc)?
+            assert dec == data
+            checked += 1
+            di += 1
+        }
+        ci += 1
+    }
+    assert checked == 6
+}
+
+test "round trip property gzip deflate zlib zstd" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 512)
+    let checked: u64 = 0
+    let levels: Vec<str> = ["1", "6", "9"]
+    let i: u64 = 0
+    while i < levels.len() {
+        let gz = run_op("gzip", [ArgKV { key: "level", value: levels[i].clone() }], data)?
+        assert gz.len() >= 2 && gz[0] == 0x1f && gz[1] == 0x8b
+        assert run_op("gunzip", [], gz)? == data
+        checked += 1
+        i += 1
+    }
+    assert checked == 3
+
+    let raw_d = run_op("deflate", [ArgKV { key: "format", value: "raw" }], data)?
+    assert run_op("inflate", [ArgKV { key: "format", value: "raw" }], raw_d)? == data
+
+    let zlib_d = run_op("deflate", [ArgKV { key: "format", value: "zlib" }], data)?
+    assert run_op("inflate", [ArgKV { key: "format", value: "zlib" }], zlib_d)? == data
+
+    let zst = run_op("zstd_compress", [], data)?
+    assert run_op("zstd_decompress", [], zst)? == data
+
+    let lz4_b = run_op("lz4_compress", [], data)?
+    assert run_op("lz4_decompress", [], lz4_b)? == data
+
+    let sn_b = run_op("snappy_compress", [], data)?
+    assert run_op("snappy_decompress", [], sn_b)? == data
+
+    let xz_b = run_op("xz_compress", [], data)?
+    assert run_op("xz_decompress", [], xz_b)? == data
+}
+
+test "round trip property xor rot13 aead" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 256)
+    let x = run_op("xor", [ArgKV { key: "key", value: "bloodychef" }], data)?
+    assert run_op("xor", [ArgKV { key: "key", value: "bloodychef" }], x)? == data
+
+    let r = run_op("rot13", [], data)?
+    assert run_op("rot13", [], r)? == data
+
+    let aes_args: Vec<ArgKV> = [
+        ArgKV { key: "key_hex", value: "000102030405060708090a0b0c0d0e0f" },
+        ArgKV { key: "nonce_hex", value: "000000000000000000000001" },
+    ]
+    let aes_ct = run_op("aes_gcm_encrypt", aes_args, data)?
+    assert run_op("aes_gcm_decrypt", aes_args, aes_ct)? == data
+
+    let ch_args: Vec<ArgKV> = [
+        ArgKV { key: "key_hex", value: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" },
+        ArgKV { key: "nonce_hex", value: "000000000000000000000001" },
+    ]
+    let ch_ct = run_op("chacha20_poly1305_encrypt", ch_args, data)?
+    assert run_op("chacha20_poly1305_decrypt", ch_args, ch_ct)? == data
+}
+
+test "fuzz decoders and envelope never trap" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 256)
+
+    let _: Vec<u8> = run_op("from_base64", [ArgKV { key: "lenient", value: "true" }], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_base64", [ArgKV { key: "lenient", value: "false" }], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_base32", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_base58", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_hex", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_binary", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_charcode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("url_decode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("unescape_unicode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("punycode_decode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("gunzip", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("inflate", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("zstd_decompress", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("json_pretty", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("json_minify", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("jwt_decode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("url_parse", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("from_unix_timestamp", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("to_unix_timestamp", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("convert_base", [], data) catch { OpError { .. } => [] }
+    let _ = detect_magic(data)
+
+    let env = bake_from_json(data, data)
+    assert env.len() >= 4
+    let mlen = env[0].to_u64() | (env[1].to_u64() << 8) | (env[2].to_u64() << 16) | (env[3].to_u64() << 24)
+    assert 4 + mlen <= env.len()
+    let _ = std.json.decode_bytes<BakeMeta>(env[4..(4 + mlen)])?
+}

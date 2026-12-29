@@ -1,0 +1,327 @@
+namespace bloodychef.core
+
+pub fn get_arg(args: [ArgKV], key: str) -> Option<str> {
+    let i: u64 = 0
+    while i < args.len() {
+        let kv = args[i]
+        if kv.key == key {
+            return .Some(kv.value.clone())
+        }
+        i += 1
+    }
+    .None
+}
+
+pub fn arg_str(args: [ArgKV], key: str, fallback: str) -> str {
+    get_arg(args, key) ?? fallback.clone()
+}
+
+pub fn arg_bool(args: [ArgKV], key: str, fallback: bool) -> bool {
+    let .Some(v) = get_arg(args, key) else { return fallback }
+    let low = std.text.ascii_lower_str(v.trim())
+    if low == "true" || low == "1" || low == "yes" || low == "on" {
+        return true
+    }
+    if low == "false" || low == "0" || low == "no" || low == "off" {
+        return false
+    }
+    fallback
+}
+
+pub fn arg_u64(args: [ArgKV], key: str, fallback: u64, min_val: u64, max_val: u64) -> u64 fails { OpError } {
+    let .Some(raw) = get_arg(args, key) else { return fallback }
+    let val = std.num.parse_u64(raw.trim()) catch {
+        _ => fail OpError { message: "invalid integer for '$key': '$raw'" }
+    }
+    if val < min_val || val > max_val {
+        fail OpError { message: "'$key' must be between $min_val and $max_val (got $val)" }
+    }
+    val
+}
+
+pub fn unescape_delim(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let bs = std.bytes.of_str(s)
+    let i: u64 = 0
+    while i < bs.len() {
+        if bs[i] == '\\' && i + 1 < bs.len() {
+            let next = bs[i + 1]
+            if next == 'n' {
+                out.push_byte('\n')
+                i += 2
+                continue
+            } else if next == 'r' {
+                out.push_byte('\r')
+                i += 2
+                continue
+            } else if next == 't' {
+                out.push_byte('\t')
+                i += 2
+                continue
+            } else if next == '\\' {
+                out.push_byte('\\')
+                i += 2
+                continue
+            } else if next == '0' {
+                out.push_byte(0)
+                i += 2
+                continue
+            }
+        }
+        out.push_byte(bs[i])
+        i += 1
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+pub fn is_ascii_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+pub fn trim_slice(input: [u8]) -> [u8] {
+    let start: u64 = 0
+    let end: u64 = input.len()
+    while start < end && is_ascii_ws(input[start]) {
+        start += 1
+    }
+    while end > start && is_ascii_ws(input[end - 1]) {
+        end -= 1
+    }
+    input[start..end]
+}
+
+pub fn strip_ascii_ws(input: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if !is_ascii_ws(ch) {
+            b.push_byte(ch)
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+pub fn parse_hex_case(name: str) -> std.enc.Case fails { OpError } {
+    let low = std.text.ascii_lower_str(name.trim())
+    match low {
+        "lower" | "l" => std.enc.Case.Lower,
+        "upper" | "u" => std.enc.Case.Upper,
+        _ => fail OpError { message: "unknown hex case '$name' (expected lower or upper)" },
+    }
+}
+
+pub fn encode_hex_bytes(input: [u8], case: std.enc.Case, delim: Option<u8>) -> Vec<u8> {
+    let n = input.len()
+    if n == 0 {
+        return []
+    }
+    let cap = match delim {
+        .Some(_) => n * 3 - 1,
+        .None => n * 2,
+    }
+    let out = std.bytes.Bytes.with_capacity(cap)
+    let i: u64 = 0
+    while i < n {
+        if i > 0 {
+            if delim is .Some(d) {
+                out.push_byte(d)
+            }
+        }
+        let byte = input[i]
+        let hi = (byte >> 4).to_u64()
+        let lo = (byte & 0x0f).to_u64()
+        out.push_byte(std.enc.hex_digit_in(hi, case))
+        out.push_byte(std.enc.hex_digit_in(lo, case))
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn encode_u64_hex(val: u64, width: u64, case: std.enc.Case) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(width)
+    b.push_hex(val, width, case)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn clean_hex_input(input: [u8]) -> Vec<u8> fails { OpError } {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    let n = input.len()
+    while i < n {
+        let ch = input[i]
+        if is_ascii_ws(ch) || ch == ':' || ch == '-' || ch == ',' {
+            i += 1
+            continue
+        }
+        if ch == '0' && i + 1 < n && (input[i + 1] == 'x' || input[i + 1] == 'X') {
+            i += 2
+            continue
+        }
+        if std.enc.hex_nibble(ch).is_none() {
+            fail OpError { message: "invalid hex byte at offset $i" }
+        }
+        out.push_byte(ch)
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn decode_hex_bytes(input: [u8]) -> Vec<u8> fails { OpError } {
+    let cleaned = clean_hex_input(input)?
+    let n = cleaned.len()
+    if (n % 2) != 0 {
+        fail OpError { message: "hex input has odd length ($n nibbles)" }
+    }
+    let out = std.bytes.Bytes.with_capacity(n / 2)
+    let i: u64 = 0
+    while i < n {
+        let .Some(hi) = std.enc.hex_nibble(cleaned[i]) else {
+            fail OpError { message: "invalid hex nibble at $i" }
+        }
+        let .Some(lo) = std.enc.hex_nibble(cleaned[i + 1]) else {
+            fail OpError { message: "invalid hex nibble at ${i + 1}" }
+        }
+        out.push_byte((hi << 4) | lo)
+        i += 2
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn decode_key_bytes(key: str, enc: str) -> Vec<u8> fails { OpError } {
+    let low = std.text.ascii_lower_str(enc.trim())
+    match low {
+        "utf8" | "text" | "" => std.bytes.of_str(key),
+        "hex" => decode_hex_bytes(std.bytes.of_str(key))?,
+        _ => fail OpError { message: "unknown key encoding '$enc' (expected utf8 or hex)" },
+    }
+}
+
+pub fn preview_bytes(bytes: [u8], max_bytes: u64) -> str {
+    if bytes.is_empty() {
+        return ""
+    }
+    let valid_utf8 = true
+    std.bytes.validate_utf8(bytes) catch {
+        std.Malformed { .. } => { valid_utf8 = false }
+    }
+    if !valid_utf8 {
+        return "[binary ${bytes.len()} bytes]"
+    }
+    let text = std.text.from_utf8_slice(bytes) catch {
+        std.Malformed { .. } => return "[binary ${bytes.len()} bytes]"
+    }
+    if text.len() <= max_bytes {
+        return text
+    }
+    let cut = text.floor_char_boundary(max_bytes)
+    let out = text[0..cut].clone()
+    out.push("...")
+    out
+}
+
+pub fn looks_printable_utf8(bytes: [u8]) -> bool {
+    if bytes.is_empty() {
+        return false
+    }
+    std.bytes.validate_utf8(bytes) catch {
+        std.Malformed { .. } => return false
+    }
+    let i: u64 = 0
+    let limit = if bytes.len() < 128 { bytes.len() } else { 128 }
+    let ctrl: u64 = 0
+    while i < limit {
+        let b = bytes[i]
+        if b < 0x20 && b != '\t' && b != '\n' && b != '\r' {
+            ctrl += 1
+        }
+        i += 1
+    }
+    ctrl * 10 <= limit
+}
+
+pub fn has_prefix(hay: [u8], prefix: [u8]) -> bool {
+    if hay.len() < prefix.len() {
+        return false
+    }
+    let i: u64 = 0
+    while i < prefix.len() {
+        if hay[i] != prefix[i] {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+pub fn detect_mime_type(bytes: [u8]) -> str {
+    if bytes.is_empty() {
+        return "text/plain"
+    }
+    if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
+        return "application/gzip"
+    }
+    if has_prefix(bytes, [0x28, 0xb5, 0x2f, 0xfd]) {
+        return "application/zstd"
+    }
+    if has_prefix(bytes, [0x89, 0x50, 0x4e, 0x47]) {
+        return "image/png"
+    }
+    if has_prefix(bytes, [0xff, 0xd8, 0xff]) {
+        return "image/jpeg"
+    }
+    if has_prefix(bytes, [0x25, 0x50, 0x44, 0x46]) {
+        return "application/pdf"
+    }
+    if has_prefix(bytes, [0x50, 0x4b, 0x03, 0x04]) {
+        return "application/zip"
+    }
+    if has_prefix(bytes, [0x7f, 0x45, 0x4c, 0x46]) {
+        return "application/x-elf"
+    }
+    let valid_utf8 = true
+    std.bytes.validate_utf8(bytes) catch {
+        std.Malformed { .. } => { valid_utf8 = false }
+    }
+    if !valid_utf8 {
+        return "application/octet-stream"
+    }
+    let trimmed = trim_slice(bytes)
+    if trimmed.is_empty() {
+        return "text/plain"
+    }
+    let first = trimmed[0]
+    let last = trimmed[trimmed.len() - 1]
+    if (first == '{' && last == '}') || (first == '[' && last == ']') {
+        let ok = true
+        let c = std.json.Cursor.new(trimmed)
+        c.skip_value() catch {
+            std.json.Bad { .. } => { ok = false }
+        }
+        if ok && c.at_end() {
+            return "application/json"
+        }
+    }
+    if first == '<' {
+        let head_len = if trimmed.len() < 128 { trimmed.len() } else { 128 }
+        let head_opt: Option<str> = try {
+            .Some(std.text.from_utf8_slice(trimmed[0..head_len])?)
+        } catch {
+            std.Malformed { .. } => .None
+        }
+        if head_opt is .Some(head) {
+            let low = std.text.ascii_lower_str(head)
+            if low.contains("<svg") {
+                return "image/svg+xml"
+            }
+            if low.starts_with("<!doctype html") || low.starts_with("<html") || low.contains("<body") || low.contains("<div") || low.contains("<h1") {
+                return "text/html"
+            }
+            if low.starts_with("<?xml") {
+                return "application/xml"
+            }
+        }
+    }
+    "text/plain"
+}

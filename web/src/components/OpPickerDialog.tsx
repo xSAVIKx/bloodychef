@@ -1,0 +1,162 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { OpMeta } from "../types";
+
+interface OpPickerDialogProps {
+  open: boolean;
+  catalog: OpMeta[];
+  favorites: string[];
+  onClose: () => void;
+  onSelect: (op: OpMeta) => void;
+  onToggleFavorite: (opId: string) => void;
+}
+
+export function OpPickerDialog(props: OpPickerDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All");
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (props.open && !el.open) {
+      setQuery("");
+      el.showModal();
+      searchRef.current?.focus();
+    } else if (!props.open && el.open) {
+      el.close();
+    }
+  }, [props.open]);
+
+  // Safari fallback for <dialog closedby="any">
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el || "closedBy" in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const outside = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = outside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && outside(e)) el.close();
+    };
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    for (const op of props.catalog) seen.add(op.category);
+    return ["All", "Favorites", ...Array.from(seen)];
+  }, [props.catalog]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return props.catalog.filter((op) => {
+      if (category === "Favorites" && !props.favorites.includes(op.id)) return false;
+      if (category !== "All" && category !== "Favorites" && op.category !== category) return false;
+      if (!q) return true;
+      return (
+        op.name.toLowerCase().includes(q) ||
+        op.id.toLowerCase().includes(q) ||
+        op.description.toLowerCase().includes(q) ||
+        op.category.toLowerCase().includes(q) ||
+        op.aliases.some((a) => a.toLowerCase().includes(q))
+      );
+    });
+  }, [props.catalog, props.favorites, query, category]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      class="sheet-dialog"
+      closedby="any"
+      aria-labelledby="op-picker-title"
+      onClose={() => {
+        if (dialogRef.current) dialogRef.current.returnValue = "";
+        props.onClose();
+      }}
+    >
+      <div class="dialog-header">
+        <h1 id="op-picker-title" class="dialog-title">
+          Add Operation
+        </h1>
+        <form method="dialog">
+          <button type="submit" class="btn btn-icon btn-sm" aria-label="Close operation picker">
+            ×
+          </button>
+        </form>
+      </div>
+
+      <div class="dialog-search-wrap">
+        <input
+          ref={searchRef}
+          type="search"
+          class="dialog-search"
+          value={query}
+          autofocus
+          onInput={(ev) => setQuery((ev.currentTarget as HTMLInputElement).value)}
+          placeholder="Search ops (base64, hex, sha256, gzip, json)..."
+          aria-label="Search operations"
+        />
+      </div>
+
+      <div class="chip-row" role="group" aria-label="Filter by category">
+        {categories.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            class={`chip ${category === cat ? "chip-active" : ""}`}
+            onClick={() => setCategory(cat)}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      <ul class="picker-list">
+        {filtered.length === 0 ? (
+          <li class="muted pad-md">No matching operations.</li>
+        ) : (
+          filtered.map((op) => {
+            const isFav = props.favorites.includes(op.id);
+            return (
+              <li key={op.id} class="picker-row">
+                <button
+                  type="button"
+                  class="picker-item"
+                  onClick={() => {
+                    props.onSelect(op);
+                    dialogRef.current?.close();
+                  }}
+                >
+                  <div class="picker-item-head">
+                    <span class="picker-name">{op.name}</span>
+                    <span class="pane-badge">{op.category}</span>
+                  </div>
+                  <p class="picker-desc">{op.description}</p>
+                </button>
+                <button
+                  type="button"
+                  class={`btn btn-icon btn-sm fav-btn ${isFav ? "fav-active" : ""}`}
+                  onClick={() => props.onToggleFavorite(op.id)}
+                  aria-label={isFav ? `Unfavorite ${op.name}` : `Favorite ${op.name}`}
+                  aria-pressed={isFav}
+                >
+                  {isFav ? "★" : "☆"}
+                </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
+    </dialog>
+  );
+}

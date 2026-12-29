@@ -1,0 +1,326 @@
+namespace bloodychef.core
+
+pub fn run_xor(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let key_raw = arg_str(args, "key", "")
+    let key_enc = arg_str(args, "key_encoding", "utf8")
+    let key = decode_key_bytes(key_raw, key_enc)?
+    if key.is_empty() {
+        fail OpError { message: "XOR key must not be empty" }
+    }
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let klen = key.len()
+    let i: u64 = 0
+    while i < input.len() {
+        out.push_byte(input[i] ^ key[i % klen])
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_rot13(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let raw_shift = arg_str(args, "shift", "13")
+    let shift_i = std.num.parse_i64(raw_shift.trim()) catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail OpError { message: "invalid shift '$raw_shift'" }
+    }
+    let shift_m = ((shift_i % 26) + 26) % 26
+    let shift = shift_m.to_u8()
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if ch >= 'a' && ch <= 'z' {
+            out.push_byte('a' + (((ch - 'a') + shift) % 26))
+        } else if ch >= 'A' && ch <= 'Z' {
+            out.push_byte('A' + (((ch - 'A') + shift) % 26))
+        } else {
+            out.push_byte(ch)
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_reverse(input: [u8], args: [ArgKV]) -> Vec<u8> {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "bytes").trim())
+    if mode == "lines" {
+        let text = std.text.from_utf8_slice(input) catch {
+            std.Malformed { .. } => return input.to_vec()
+        }
+        let lines = text.split("\n")
+        let rev: Vec<str> = []
+        let k = lines.len()
+        while k > 0 {
+            k -= 1
+            rev.push(lines[k].clone())
+        }
+        return std.bytes.of_str(std.text.join(rev, "\n"))
+    }
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i = input.len()
+    while i > 0 {
+        i -= 1
+        out.push_byte(input[i])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_change_case(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "upper").trim())
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let new_word = true
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if mode == "upper" {
+            out.push_byte(std.text.ascii_upper(ch))
+        } else if mode == "lower" {
+            out.push_byte(std.text.ascii_lower(ch))
+        } else if mode == "swap" {
+            if ch >= 'a' && ch <= 'z' {
+                out.push_byte(std.text.ascii_upper(ch))
+            } else if ch >= 'A' && ch <= 'Z' {
+                out.push_byte(std.text.ascii_lower(ch))
+            } else {
+                out.push_byte(ch)
+            }
+        } else if mode == "title" {
+            let is_alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+            if is_alpha {
+                if new_word {
+                    out.push_byte(std.text.ascii_upper(ch))
+                } else {
+                    out.push_byte(std.text.ascii_lower(ch))
+                }
+                new_word = false
+            } else {
+                out.push_byte(ch)
+                new_word = true
+            }
+        } else {
+            fail OpError { message: "unknown case mode '$mode' (expected upper, lower, title, swap)" }
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn cmp_str(a: str, b: str, ignore_case: bool) -> Ordering {
+    let ka = if ignore_case { std.text.ascii_lower_str(a) } else { a.clone() }
+    let kb = if ignore_case { std.text.ascii_lower_str(b) } else { b.clone() }
+    if ka < kb {
+        Ordering.Less
+    } else if ka > kb {
+        Ordering.Greater
+    } else {
+        Ordering.Equal
+    }
+}
+
+pub fn run_sort_lines(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let desc = std.text.ascii_lower_str(arg_str(args, "order", "asc").trim()) == "desc"
+    let uniq = arg_bool(args, "unique", false)
+    let ignore_case = arg_bool(args, "ignore_case", false)
+    let lines = text.split("\n")
+    lines.sort_by { a, b =>
+        let c = cmp_str(a, b, ignore_case)
+        if desc {
+            match c {
+                Ordering.Less => Ordering.Greater,
+                Ordering.Greater => Ordering.Less,
+                Ordering.Equal => Ordering.Equal,
+            }
+        } else {
+            c
+        }
+    }
+    if uniq {
+        let dedup: Vec<str> = []
+        let i: u64 = 0
+        while i < lines.len() {
+            if i == 0 || cmp_str(lines[i - 1], lines[i], ignore_case) != Ordering.Equal {
+                dedup.push(lines[i].clone())
+            }
+            i += 1
+        }
+        return std.bytes.of_str(std.text.join(dedup, "\n"))
+    }
+    std.bytes.of_str(std.text.join(lines, "\n"))
+}
+
+pub fn run_unique_lines(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let lines = text.split("\n")
+    let seen: Set<str> = Set.new()
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        if seen.insert(line.clone()) {
+            out.push(line.clone())
+        }
+        i += 1
+    }
+    std.bytes.of_str(std.text.join(out, "\n"))
+}
+
+pub fn run_strip_whitespace(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "trim").trim())
+    match mode {
+        "trim" => trim_slice(input).to_vec(),
+        "all" => strip_ascii_ws(input),
+        "lines" => {
+            let text = std.text.from_utf8_slice(input) catch {
+                std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+            }
+            let lines = text.split("\n")
+            let out: Vec<str> = []
+            let i: u64 = 0
+            while i < lines.len() {
+                let t = lines[i].trim()
+                if !t.is_empty() {
+                    out.push(t.clone())
+                }
+                i += 1
+            }
+            std.bytes.of_str(std.text.join(out, "\n"))
+        }
+        _ => fail OpError { message: "unknown mode '$mode' (expected trim, lines, all)" },
+    }
+}
+
+pub fn run_find_replace(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let find = unescape_delim(arg_str(args, "find", ""))
+    let repl = unescape_delim(arg_str(args, "replace", ""))
+    if find.is_empty() {
+        return input.to_vec()
+    }
+    std.bytes.of_str(text.replace(find, repl))
+}
+
+pub fn run_split_join(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let sp = unescape_delim(arg_str(args, "split", ","))
+    let jn = unescape_delim(arg_str(args, "join", "\n"))
+    if sp.is_empty() {
+        return input.to_vec()
+    }
+    let parts = text.split(sp)
+    std.bytes.of_str(std.text.join(parts, jn))
+}
+
+pub fn run_bit_shift(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "rol").trim())
+    let amt = arg_u64(args, "amount", 1, 1, 7)?.to_u8()
+    let inv: u8 = 8 - amt
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        let b = input[i]
+        let next: u8 = match mode {
+            "left" | "shl" => b << amt,
+            "right" | "shr" => b >> amt,
+            "rol" => (b << amt) | (b >> inv),
+            "ror" => (b >> amt) | (b << inv),
+            _ => fail OpError { message: "unknown bit shift mode '$mode' (expected left, right, rol, ror)" },
+        }
+        out.push_byte(next)
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_count_stats(input: [u8]) -> Vec<u8> {
+    let n = input.len()
+    let lines: u64 = if n == 0 { 0 } else { 1 }
+    let words: u64 = 0
+    let in_word = false
+    let printable: u64 = 0
+    let freq: [u64; 256] = [0; 256]
+    let i: u64 = 0
+    while i < n {
+        let b = input[i]
+        freq[b.to_u64()] += 1
+        if b == '\n' {
+            lines += 1
+        }
+        let ws = is_ascii_ws(b)
+        if !ws && !in_word {
+            words += 1
+            in_word = true
+        } else if ws {
+            in_word = false
+        }
+        if (b >= 0x20 && b <= 0x7e) || b == '\n' || b == '\r' || b == '\t' {
+            printable += 1
+        }
+        i += 1
+    }
+    let entropy: f64 = 0.0
+    if n > 0 {
+        let total = n.to_f64()
+        let k: u64 = 0
+        while k < 256 {
+            let c = freq[k]
+            if c > 0 {
+                let p = c.to_f64() / total
+                entropy -= p * std.f64.log2(p)
+            }
+            k += 1
+        }
+    }
+    let pct_x10: u64 = if n == 0 { 0 } else { (printable * 1000) / n }
+    let ent_x1000: u64 = (entropy * 1000.0).to_u64()
+    let s = "bytes: $n\nlines: $lines\nwords: $words\nprintable: ${pct_x10 / 10}.${pct_x10 % 10}%\nentropy: ${ent_x1000 / 1000}.${ent_x1000 % 1000} bits/byte"
+    std.bytes.of_str(s)
+}
+
+pub fn run_strip_ansi(input: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    let n = input.len()
+    while i < n {
+        if input[i] == 0x1b && i + 1 < n {
+            let next = input[i + 1]
+            if next == '[' {
+                // CSI sequence: ESC [ ... (0x40..0x7E)
+                i += 2
+                while i < n {
+                    let c = input[i]
+                    i += 1
+                    if c >= 0x40 && c <= 0x7e {
+                        break
+                    }
+                }
+                continue
+            } else if next == ']' {
+                // OSC sequence: ESC ] ... (BEL or ST)
+                i += 2
+                while i < n {
+                    if input[i] == 0x07 {
+                        i += 1
+                        break
+                    }
+                    if input[i] == 0x1b && i + 1 < n && input[i + 1] == '\\' {
+                        i += 2
+                        break
+                    }
+                    i += 1
+                }
+                continue
+            }
+        }
+        out.push_byte(input[i])
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}

@@ -1,0 +1,283 @@
+namespace bloodychef.core
+
+fn expect_op_err(op: str, args: [ArgKV], input: [u8]) -> bool {
+    let failed = false
+    let _: Vec<u8> = run_op(op, args, input) catch {
+        OpError { .. } => {
+            failed = true
+            []
+        }
+    }
+    failed
+}
+
+fn expect_pipeline_err(spec: str) -> bool {
+    let failed = false
+    let _ = parse_pipeline(spec) catch {
+        OpError { .. } => {
+            failed = true
+            Recipe { steps: [] }
+        }
+    }
+    failed
+}
+
+test "base64 golden vectors and alphabets" {
+    // RFC 4648 vectors + CyberChef vector
+    assert std.text.from_utf8(run_op("to_base64", [], [])?)? == ""
+    assert std.text.from_utf8(run_op("to_base64", [], std.bytes.of_str("f"))?)? == "Zg=="
+    assert std.text.from_utf8(run_op("to_base64", [], std.bytes.of_str("fo"))?)? == "Zm8="
+    assert std.text.from_utf8(run_op("to_base64", [], std.bytes.of_str("foo"))?)? == "Zm9v"
+    assert std.text.from_utf8(run_op("to_base64", [], std.bytes.of_str("Hello, World!"))?)? == "SGVsbG8sIFdvcmxkIQ=="
+
+    // Binary bytes triggering '+' and '/' in standard vs '-' and '_' in url
+    let bin: Vec<u8> = [0x00, 0xfb, 0xff, 0x80]
+    let s_std = std.text.from_utf8(run_op("to_base64", [ArgKV { key: "alphabet", value: "standard" }], bin)?)?
+    let s_nopad = std.text.from_utf8(run_op("to_base64", [ArgKV { key: "alphabet", value: "standard_nopad" }], bin)?)?
+    let s_url = std.text.from_utf8(run_op("to_base64", [ArgKV { key: "alphabet", value: "url" }], bin)?)?
+    let s_url_np = std.text.from_utf8(run_op("to_base64", [ArgKV { key: "alphabet", value: "url_nopad" }], bin)?)?
+    assert s_std.contains("+") || s_std.contains("/")
+    assert !s_nopad.contains("=")
+    assert !s_url.contains("+") && !s_url.contains("/")
+    assert !s_url_np.contains("=")
+
+    assert run_op("from_base64", [ArgKV { key: "alphabet", value: "standard" }], std.bytes.of_str(s_std))? == bin
+    assert run_op("from_base64", [ArgKV { key: "alphabet", value: "standard_nopad" }], std.bytes.of_str(s_nopad))? == bin
+    assert run_op("from_base64", [ArgKV { key: "alphabet", value: "url" }], std.bytes.of_str(s_url))? == bin
+    assert run_op("from_base64", [ArgKV { key: "alphabet", value: "url_nopad" }], std.bytes.of_str(s_url_np))? == bin
+
+    // Lenient ignores whitespace; strict rejects it
+    let ws = std.bytes.of_str("SGVsbG8s\r\n IFdv\tcmxkIQ==")
+    assert std.text.from_utf8(run_op("from_base64", [ArgKV { key: "lenient", value: "true" }], ws)?)? == "Hello, World!"
+    assert expect_op_err("from_base64", [ArgKV { key: "lenient", value: "false" }], ws)
+
+    // Invalid chars & invalid alphabet
+    assert expect_op_err("from_base64", [], std.bytes.of_str("!!!not_base64!!!"))
+    assert expect_op_err("to_base64", [ArgKV { key: "alphabet", value: "base99" }], std.bytes.of_str("hi"))
+    assert expect_op_err("from_base64", [ArgKV { key: "alphabet", value: "base99" }], std.bytes.of_str("aGk="))
+}
+
+test "hex golden vectors delimiters and errors" {
+    assert std.text.from_utf8(run_op("to_hex", [], [])?)? == ""
+    assert std.text.from_utf8(run_op("to_hex", [], std.bytes.of_str("Hello, World!"))?)? == "48656c6c6f2c20576f726c6421"
+
+    let deadbeef: Vec<u8> = [0xde, 0xad, 0xbe, 0xef]
+    assert std.text.from_utf8(
+        run_op("to_hex", [ArgKV { key: "case", value: "upper" }, ArgKV { key: "delimiter", value: "none" }], deadbeef)?,
+    )? == "DEADBEEF"
+    assert std.text.from_utf8(
+        run_op("to_hex", [ArgKV { key: "case", value: "lower" }, ArgKV { key: "delimiter", value: "space" }], deadbeef)?,
+    )? == "de ad be ef"
+    assert std.text.from_utf8(
+        run_op("to_hex", [ArgKV { key: "case", value: "upper" }, ArgKV { key: "delimiter", value: "colon" }], deadbeef)?,
+    )? == "DE:AD:BE:EF"
+
+    // Mixed prefixes, separators, whitespace
+    assert run_op("from_hex", [], [])? == []
+    assert run_op("from_hex", [], std.bytes.of_str("0xDE:0Xad, be-ef\t\r\n"))? == deadbeef
+
+    // Error paths
+    assert expect_op_err("from_hex", [], std.bytes.of_str("abc"))
+    assert expect_op_err("from_hex", [], std.bytes.of_str("zz"))
+    assert expect_op_err("to_hex", [ArgKV { key: "case", value: "mixed" }], deadbeef)
+    assert expect_op_err("to_hex", [ArgKV { key: "delimiter", value: "pipe" }], deadbeef)
+}
+
+test "sha256 golden vectors and case" {
+    assert std.text.from_utf8(run_op("sha256", [], [])?)? ==
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert std.text.from_utf8(run_op("sha256", [], std.bytes.of_str("abc"))?)? ==
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert std.text.from_utf8(run_op("sha256", [], std.bytes.of_str("Hello, World!"))?)? ==
+        "dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f"
+    assert std.text.from_utf8(
+        run_op("sha256", [ArgKV { key: "case", value: "upper" }], std.bytes.of_str("abc"))?,
+    )? == "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+    assert expect_op_err("sha256", [ArgKV { key: "case", value: "camel" }], std.bytes.of_str("abc"))
+}
+
+test "gzip and gunzip levels empty and errors" {
+    // Empty round-trip
+    let empty_gz = run_op("gzip", [], [])?
+    assert empty_gz.len() >= 2 && empty_gz[0] == 0x1f && empty_gz[1] == 0x8b
+    assert run_op("gunzip", [], empty_gz)? == []
+
+    // Levels 1, 6, 9
+    let raw = std.bytes.of_str("BloodyChef gzip test payload! BloodyChef gzip test payload! 0123456789abcdef")
+    let levels: Vec<str> = ["1", "6", "9"]
+    let i: u64 = 0
+    while i < levels.len() {
+        let gz = run_op("gzip", [ArgKV { key: "level", value: levels[i].clone() }], raw)?
+        assert gz.len() >= 2 && gz[0] == 0x1f && gz[1] == 0x8b
+        assert run_op("gunzip", [], gz)? == raw
+        i += 1
+    }
+
+    // Error paths
+    assert expect_op_err("gzip", [ArgKV { key: "level", value: "0" }], raw)
+    assert expect_op_err("gzip", [ArgKV { key: "level", value: "10" }], raw)
+    assert expect_op_err("gzip", [ArgKV { key: "level", value: "fast" }], raw)
+    assert expect_op_err("gunzip", [ArgKV { key: "max_mb", value: "0" }], empty_gz)
+    assert expect_op_err("gunzip", [ArgKV { key: "max_mb", value: "9999" }], empty_gz)
+    assert expect_op_err("gunzip", [], std.bytes.of_str("definitely not gzip"))
+    assert expect_op_err("gunzip", [], [0x1f, 0x8b, 0x08, 0x00, 0xff])
+}
+
+test "json pretty minify escaping utf8 and errors" {
+    assert std.text.from_utf8(run_op("json_minify", [], std.bytes.of_str("  {  }  "))?)? == "{}"
+    assert std.text.from_utf8(run_op("json_minify", [], std.bytes.of_str("  [ ]  "))?)? == "[]"
+
+    // Preserves whitespace, escaped quotes/backslashes, and multibyte UTF-8/emoji inside strings
+    let tricky = r#"{"msg": "  hi \"chef\" \\ \n\t ", "utf8": "🔥BloodyChef日本語", "nums": [1, -2.5, true, false, null]}"#
+    let pretty2 = std.text.from_utf8(run_op("json_pretty", [ArgKV { key: "indent", value: "2" }], std.bytes.of_str(tricky))?)?
+    assert pretty2.contains("\n  \"msg\":")
+    let pretty4 = std.text.from_utf8(run_op("json_pretty", [ArgKV { key: "indent", value: "4" }], std.bytes.of_str(tricky))?)?
+    assert pretty4.contains("\n    \"msg\":")
+    let min = std.text.from_utf8(run_op("json_minify", [], std.bytes.of_str(pretty4))?)?
+    assert min.contains("  hi \\\"chef\\\" \\\\ \\n\\t ")
+    assert min.contains("🔥BloodyChef日本語")
+    assert !min.contains("\n")
+
+    // Error paths
+    assert expect_op_err("json_pretty", [ArgKV { key: "indent", value: "32" }], std.bytes.of_str("{}"))
+    assert expect_op_err("json_pretty", [ArgKV { key: "indent", value: "tab" }], std.bytes.of_str("{}"))
+    assert expect_op_err("json_pretty", [], std.bytes.of_str("{bad json"))
+    assert expect_op_err("json_minify", [], std.bytes.of_str("{bad json"))
+    assert expect_op_err("json_minify", [], std.bytes.of_str("{\"a\":1} trailing"))
+}
+
+test "pipeline parser aliases disabled steps and error trace" {
+    // Empty pipeline is pass-through
+    let empty_r = parse_pipeline("  |  | ")?
+    assert empty_r.steps.is_empty()
+    let passthrough = bake(empty_r, std.bytes.of_str("keep me"))
+    assert passthrough.meta.ok
+    assert std.text.from_utf8(passthrough.output)? == "keep me"
+
+    // Aliases and chained round-trip
+    let r = parse_pipeline("jq | gz level=6 | b64 | b64d | ungz | jq-pretty indent=2")?
+    let input = std.bytes.of_str(r#"{ "hello": "world", "nums": [1, 2, 3] }"#)
+    let outcome = bake(r, input)
+    assert outcome.meta.ok
+    assert outcome.meta.error_step == -1
+    assert outcome.meta.steps.len() == 6
+    let out_str = std.text.from_utf8(outcome.output)?
+    assert out_str.contains("\"hello\": \"world\"")
+
+    // Disabled step is skipped cleanly without altering bytes
+    let with_disabled = Recipe {
+        steps: [
+            RecipeStep { op: "to_base64", enabled: false, args: [] },
+            RecipeStep { op: "to_hex", enabled: true, args: [] },
+        ],
+    }
+    let dis_out = bake(with_disabled, std.bytes.of_str("hi"))
+    assert dis_out.meta.ok
+    assert dis_out.meta.steps.len() == 2
+    assert !dis_out.meta.steps[0].enabled
+    assert std.text.from_utf8(dis_out.output)? == "6869"
+
+    // Parser error paths
+    assert expect_pipeline_err("not_a_real_op")
+    assert expect_pipeline_err("to_base64 missing_equals")
+    assert expect_pipeline_err("to_base64 =value")
+
+    // Error trace pins exact failing step
+    let bad = parse_pipeline("to_hex | gunzip | to_base64")?
+    let bad_outcome = bake(bad, std.bytes.of_str("abc"))
+    assert !bad_outcome.meta.ok
+    assert bad_outcome.meta.error_step == 1
+    assert bad_outcome.meta.steps.len() == 2
+    assert !bad_outcome.meta.error.is_empty()
+}
+
+test "envelope format valid and invalid recipe json" {
+    let rjson = r#"{"steps":[{"op":"to_base64","enabled":true,"args":[]}]}"#
+    let env = bake_from_json(std.bytes.of_str(rjson), std.bytes.of_str("Hello, World!"))
+    assert env.len() > 4
+    let mlen = env[0].to_u64() | (env[1].to_u64() << 8) | (env[2].to_u64() << 16) | (env[3].to_u64() << 24)
+    let meta = std.json.decode_bytes<BakeMeta>(env[4..(4 + mlen)])?
+    assert meta.ok
+    assert meta.output_is_utf8
+    assert std.text.from_utf8_slice(env[(4 + mlen)..env.len()])? == "SGVsbG8sIFdvcmxkIQ=="
+
+    // Invalid recipe JSON still returns a valid binary envelope with ok: false
+    let bad_env = bake_from_json(std.bytes.of_str("{broken"), std.bytes.of_str("abc"))
+    assert bad_env.len() > 4
+    let bmlen = bad_env[0].to_u64() | (bad_env[1].to_u64() << 8) | (bad_env[2].to_u64() << 16) | (bad_env[3].to_u64() << 24)
+    let bad_meta = std.json.decode_bytes<BakeMeta>(bad_env[4..(4 + bmlen)])?
+    assert !bad_meta.ok
+    assert bad_meta.error_step == -1
+    assert !bad_meta.error.is_empty()
+}
+
+test "preview_bytes truncates safely at multibyte utf8 boundary" {
+    let emojis = "🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥"
+    let p = preview_bytes(std.bytes.of_str(emojis), 5)
+    assert p.ends_with("...")
+    assert p.len() < emojis.len()
+    assert preview_bytes([0xff, 0xfe, 0xfd], 10) == "[binary 3 bytes]"
+    assert preview_bytes([], 10) == ""
+}
+
+test "magic detection across formats and no false positives" {
+    assert detect_magic([]).is_empty()
+    assert detect_magic(std.bytes.of_str("   \n\t  ")).is_empty()
+
+    // Gzip magic bytes
+    let gz = run_op("gzip", [], std.bytes.of_str("hello magic gzip"))?
+    let m_gz = detect_magic(gz)
+    assert m_gz.len() >= 1 && m_gz[0].op == "gunzip" && m_gz[0].confidence == 98
+
+    // Gzip inside Base64
+    let gz_b64 = run_op("to_base64", [], gz)?
+    let m_gz_b64 = detect_magic(gz_b64)
+    assert m_gz_b64.len() >= 1 && m_gz_b64[0].op == "from_base64" && m_gz_b64[0].confidence == 95
+
+    // JSON object and array
+    let m_json_obj = detect_magic(std.bytes.of_str(r#"{"k":"v"}"#))
+    assert m_json_obj.len() >= 1 && m_json_obj[0].op == "json_pretty"
+    let m_json_arr = detect_magic(std.bytes.of_str("[1, 2, 3]"))
+    assert m_json_arr.len() >= 1 && m_json_arr[0].op == "json_pretty"
+
+    // JWT shape
+    let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    let m_jwt = detect_magic(std.bytes.of_str(jwt))
+    assert m_jwt.len() >= 1 && m_jwt[0].op == "jwt_decode" && m_jwt[0].confidence >= 90
+
+    // Base64 and Hex
+    let m_b64 = detect_magic(std.bytes.of_str("SGVsbG8sIFdvcmxkIQ=="))
+    assert m_b64.len() >= 1 && m_b64[0].op == "from_base64"
+    let m_hex = detect_magic(std.bytes.of_str("48656c6c6f2c20576f726c6421"))
+    assert m_hex.len() >= 1 && m_hex[0].op == "from_hex"
+
+    // Plain sentence should not trigger hex/base64/json/gzip
+    let m_plain = detect_magic(std.bytes.of_str("This is plain English text."))
+    assert m_plain.is_empty()
+}
+
+test "catalog json and all aliases resolve" {
+    let raw = catalog_json()
+    let items = std.json.decode<Vec<OpMeta>>(raw)?
+    assert items.len() >= 60
+    let i: u64 = 0
+    while i < items.len() {
+        let op = items[i]
+        let .Some(id) = resolve_op_id(op.id) else {
+            assert false
+            return
+        }
+        assert id == op.id
+        let j: u64 = 0
+        while j < op.aliases.len() {
+            let .Some(aid) = resolve_op_id(op.aliases[j]) else {
+                assert false
+                return
+            }
+            assert aid == op.id
+            j += 1
+        }
+        i += 1
+    }
+    assert resolve_op_id("definitely_unknown").is_none()
+}

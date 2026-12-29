@@ -1,0 +1,23 @@
+{
+  "name": "bloodychef-web",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "wasm": "../scripts/build-wasm.sh",
+    "wasm:dev": "../scripts/build-wasm.sh --dev",
+    "test": "bun test",
+    "test:wasm": "bun ../scripts/test-wasm.mjs ../dist/bloodychef.wasm"
+  },
+  "dependencies": {
+    "preact": "^10.26.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.3",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

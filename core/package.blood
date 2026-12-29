@@ -1,0 +1,6 @@
+Package {
+    name: "bloodychef.core"
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "regex", source: .Blood }, Dep { name: "brotli", source: .Blood }, Dep { name: "csv", source: .Blood }, Dep { name: "md", source: .Blood }, Dep { name: "binfmt", source: .Blood }, Dep { name: "toml", source: .Blood }, Dep { name: "yaml", source: .Blood }, Dep { name: "lz4", source: .Blood }, Dep { name: "snappy", source: .Blood }, Dep { name: "xz", source: .Blood }, Dep { name: "cbor", source: .Blood }, Dep { name: "msgpack", source: .Blood }, Dep { name: "zip", source: .Blood }, Dep { name: "tar", source: .Blood }, Dep { name: "pdf", source: .Blood }, Dep { name: "color", source: .Blood }, Dep { name: "mermaid", source: .Blood }, Dep { name: "image", source: .Blood }]
+}

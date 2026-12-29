@@ -1,0 +1,50 @@
+namespace bloodychef.core
+
+pub fn run_gzip(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let level = arg_u64(args, "level", 6, 1, 9)?
+    std.compress.gzip.compress_level(input, level.to_u8())
+}
+
+pub fn run_gunzip(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    let max_out = max_mb * 1024 * 1024
+    std.compress.gzip.decompress(input, max_out) catch {
+        e => fail OpError { message: "gunzip failed: ${std.text.show(e)}" }
+    }
+}
+
+pub fn run_deflate(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let level = arg_u64(args, "level", 6, 1, 9)?
+    let fmt = std.text.ascii_lower_str(arg_str(args, "format", "raw").trim())
+    match fmt {
+        "raw" => std.compress.deflate.deflate_level(input, level.to_u8()),
+        "zlib" => std.compress.deflate.deflate_zlib_level(input, level.to_u8()),
+        _ => fail OpError { message: "unknown deflate format '$fmt' (expected raw or zlib)" },
+    }
+}
+
+pub fn run_inflate(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    let fmt = std.text.ascii_lower_str(arg_str(args, "format", "raw").trim())
+    let opts = std.compress.deflate.Options { max_out: max_mb * 1024 * 1024 }
+    match fmt {
+        "raw" => std.compress.deflate.inflate(input, opts) catch {
+            e => fail OpError { message: "inflate failed: ${std.text.show(e)}" }
+        },
+        "zlib" => std.compress.deflate.inflate_zlib(input, opts) catch {
+            e => fail OpError { message: "zlib inflate failed: ${std.text.show(e)}" }
+        },
+        _ => fail OpError { message: "unknown inflate format '$fmt' (expected raw or zlib)" },
+    }
+}
+
+pub fn run_zstd_compress(input: [u8]) -> Vec<u8> {
+    std.compress.zstd.compress(input)
+}
+
+pub fn run_zstd_decompress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    std.compress.zstd.decompress(input, max_mb * 1024 * 1024) catch {
+        e => fail OpError { message: "zstd decompress failed: ${std.text.show(e)}" }
+    }
+}

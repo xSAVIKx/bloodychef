@@ -1,0 +1,214 @@
+namespace bloodychef.core
+
+test "encoding pack golden vectors" {
+    // Base32
+    assert std.text.from_utf8(run_op("to_base32", [], std.bytes.of_str("foobar"))?)? == "MZXW6YTBOI======"
+    assert std.text.from_utf8(run_op("from_base32", [], std.bytes.of_str("MZXW6YTBOI======"))?)? == "foobar"
+
+    // Base58 (including leading zero bytes)
+    let b58_in: Vec<u8> = [0x00, 0x00, 0x28, 0x7f, 0xb4, 0xcd]
+    let b58 = run_op("to_base58", [], b58_in)?
+    assert run_op("from_base58", [], b58)? == b58_in
+    assert std.text.from_utf8(b58)?.starts_with("11")
+    assert std.text.from_utf8(run_op("to_base58", [], std.bytes.of_str("Hello World!"))?)? == "2NEpo7TZRRrLZSi2U"
+
+    // Hex dump
+    let dump = std.text.from_utf8(run_op("hex_dump", [], std.bytes.of_str("Hello, World!"))?)?
+    assert dump.contains("00000000  48 65 6c 6c")
+    assert dump.contains("|Hello, World!|")
+
+    // Binary
+    let bin = std.text.from_utf8(run_op("to_binary", [], std.bytes.of_str("Hi"))?)?
+    assert bin == "01001000 01101001"
+    assert std.text.from_utf8(run_op("from_binary", [], std.bytes.of_str(bin))?)? == "Hi"
+
+    // Charcode (hex, dec, oct)
+    assert std.text.from_utf8(run_op("to_charcode", [ArgKV { key: "base", value: "10" }], std.bytes.of_str("AB"))?)? == "65 66"
+    assert std.text.from_utf8(run_op("from_charcode", [ArgKV { key: "base", value: "10" }], std.bytes.of_str("65 66"))?)? == "AB"
+    assert std.text.from_utf8(run_op("to_charcode", [ArgKV { key: "base", value: "16" }], std.bytes.of_str("Hi"))?)? == "48 69"
+    assert std.text.from_utf8(run_op("from_charcode", [ArgKV { key: "base", value: "16" }], std.bytes.of_str("0x48, 0x69"))?)? == "Hi"
+
+    // URL encode/decode
+    let uenc = std.text.from_utf8(run_op("url_encode", [], std.bytes.of_str("a b&c=🔥"))?)?
+    assert uenc.contains("%20") && uenc.contains("%26")
+    assert std.text.from_utf8(run_op("url_decode", [], std.bytes.of_str(uenc))?)? == "a b&c=🔥"
+    assert std.text.from_utf8(run_op("url_decode", [ArgKV { key: "mode", value: "form" }], std.bytes.of_str("a+b%21"))?)? == "a b!"
+
+    // HTML encode/decode
+    let henc = std.text.from_utf8(run_op("html_encode", [], std.bytes.of_str("<a href=\"x\">'&</a>"))?)?
+    assert henc == "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&lt;/a&gt;"
+    assert std.text.from_utf8(run_op("html_decode", [], std.bytes.of_str("&lt;&#65;&#x42;&amp;"))?)? == "<AB&"
+
+    // Unicode escape/unescape (including surrogate pair emoji)
+    let uesc = std.text.from_utf8(run_op("escape_unicode", [], std.bytes.of_str("hi\n🔥"))?)?
+    assert uesc.contains("\\n") && uesc.contains("\\u")
+    assert std.text.from_utf8(run_op("unescape_unicode", [], std.bytes.of_str(uesc))?)? == "hi\n🔥"
+
+    // Punycode
+    let pn = run_op("punycode_encode", [], std.bytes.of_str("bücher"))?
+    assert std.text.from_utf8(run_op("punycode_decode", [], pn)?)? == "bücher"
+}
+
+test "hash hmac and checksum golden vectors" {
+    let abc = std.bytes.of_str("abc")
+    assert std.text.from_utf8(run_op("md5", [], abc)?)? == "900150983cd24fb0d6963f7d28e17f72"
+    assert std.text.from_utf8(run_op("sha1", [], abc)?)? == "a9993e364706816aba3e25717850c26c9cd0d89d"
+    assert std.text.from_utf8(run_op("sha384", [], abc)?)?.len() == 96
+    assert std.text.from_utf8(run_op("sha512", [], abc)?)?.len() == 128
+    assert std.text.from_utf8(run_op("sha3_256", [], abc)?)? == "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
+    assert std.text.from_utf8(run_op("sha3_512", [], abc)?)?.len() == 128
+    assert std.text.from_utf8(run_op("keccak256", [], [])?)? == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+    assert std.text.from_utf8(run_op("blake2b", [], abc)?)?.len() == 128
+    assert std.text.from_utf8(run_op("blake2s", [], abc)?)?.len() == 64
+    assert std.text.from_utf8(run_op("blake3", [], [])?)? == "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+
+    // HMAC-SHA256 RFC 4231 test case 2
+    let mac = std.text.from_utf8(run_op(
+        "hmac",
+        [ArgKV { key: "alg", value: "sha256" }, ArgKV { key: "key", value: "Jefe" }],
+        std.bytes.of_str("what do ya want for nothing?"),
+    )?)?
+    assert mac == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+
+    // CRC32 standard vector for "123456789"
+    assert std.text.from_utf8(run_op("checksum", [ArgKV { key: "alg", value: "crc32" }], std.bytes.of_str("123456789"))?)? == "cbf43926"
+    assert std.text.from_utf8(run_op("checksum", [ArgKV { key: "alg", value: "crc32c" }], std.bytes.of_str("123456789"))?)? == "e3069283"
+    assert std.text.from_utf8(run_op("checksum", [ArgKV { key: "alg", value: "adler32" }], std.bytes.of_str("Wikipedia"))?)? == "11e60398"
+    assert std.text.from_utf8(run_op("checksum", [ArgKV { key: "alg", value: "fnv1a64" }], abc)?)?.len() == 16
+    assert std.text.from_utf8(run_op("checksum", [ArgKV { key: "alg", value: "xxh64" }], abc)?)?.len() == 16
+}
+
+test "compression deflate zlib and zstd round trips" {
+    let raw = std.bytes.of_str("BloodyChef compression suite! BloodyChef compression suite! 0123456789")
+    let def_raw = run_op("deflate", [ArgKV { key: "format", value: "raw" }], raw)?
+    assert run_op("inflate", [ArgKV { key: "format", value: "raw" }], def_raw)? == raw
+
+    let def_zlib = run_op("deflate", [ArgKV { key: "format", value: "zlib" }], raw)?
+    assert run_op("inflate", [ArgKV { key: "format", value: "zlib" }], def_zlib)? == raw
+
+    let zst = run_op("zstd_compress", [], raw)?
+    assert has_prefix(zst, [0x28, 0xb5, 0x2f, 0xfd])
+    assert run_op("zstd_decompress", [], zst)? == raw
+}
+
+test "data ops jwt url unix base endianness" {
+    let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkYSJ9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    let decoded_jwt = std.text.from_utf8(run_op("jwt_decode", [], std.bytes.of_str(jwt))?)?
+    assert decoded_jwt.contains("\"HS256\"") && decoded_jwt.contains("\"Ada\"") && decoded_jwt.contains("signature_hex")
+
+    let parsed_url = std.text.from_utf8(run_op("url_parse", [], std.bytes.of_str("https://example.com:8443/path?a=1&b=two#frag"))?)?
+    assert parsed_url.contains("\"example.com\"") && parsed_url.contains("8443") && parsed_url.contains("\"frag\"")
+
+    let ts = std.text.from_utf8(run_op("from_unix_timestamp", [], std.bytes.of_str("0"))?)?
+    assert ts == "1970-01-01T00:00:00Z"
+    assert std.text.from_utf8(run_op("to_unix_timestamp", [], std.bytes.of_str(ts))?)? == "0"
+
+    assert std.text.from_utf8(run_op("convert_base", [ArgKV { key: "from_base", value: "10" }, ArgKV { key: "to_base", value: "16" }], std.bytes.of_str("255"))?)? == "ff"
+    assert std.text.from_utf8(run_op("convert_base", [ArgKV { key: "from_base", value: "16" }, ArgKV { key: "to_base", value: "2" }], std.bytes.of_str("0x0f"))?)? == "1111"
+
+    let swapped = run_op("swap_endianness", [ArgKV { key: "word_size", value: "4" }], [0x01, 0x02, 0x03, 0x04])?
+    assert swapped == [0x04, 0x03, 0x02, 0x01]
+}
+
+test "text bytes crypto and flow ops" {
+    // XOR & ROT13
+    let raw = std.bytes.of_str("Hello, BloodyChef!")
+    let x = run_op("xor", [ArgKV { key: "key", value: "secret" }], raw)?
+    assert run_op("xor", [ArgKV { key: "key", value: "secret" }], x)? == raw
+
+    let r13 = std.text.from_utf8(run_op("rot13", [], std.bytes.of_str("Hello, Zz!"))?)?
+    assert r13 == "Uryyb, Mm!"
+    assert std.text.from_utf8(run_op("rot13", [], std.bytes.of_str(r13))?)? == "Hello, Zz!"
+
+    // Reverse, case, sort, unique, strip, replace, split_join, bit_shift, stats, ansi
+    assert std.text.from_utf8(run_op("reverse", [], std.bytes.of_str("abc"))?)? == "cba"
+    assert std.text.from_utf8(run_op("change_case", [ArgKV { key: "mode", value: "title" }], std.bytes.of_str("hello WORLD"))?)? == "Hello World"
+    assert std.text.from_utf8(run_op("sort_lines", [ArgKV { key: "unique", value: "true" }], std.bytes.of_str("b\na\nb\nc"))?)? == "a\nb\nc"
+    assert std.text.from_utf8(run_op("unique_lines", [], std.bytes.of_str("b\na\nb\nc"))?)? == "b\na\nc"
+    assert std.text.from_utf8(run_op("strip_whitespace", [ArgKV { key: "mode", value: "all" }], std.bytes.of_str(" a \n b\t "))?)? == "ab"
+    assert std.text.from_utf8(run_op("find_replace", [ArgKV { key: "find", value: "foo" }, ArgKV { key: "replace", value: "bar" }], std.bytes.of_str("foo baz foo"))?)? == "bar baz bar"
+    assert std.text.from_utf8(run_op("split_join", [ArgKV { key: "split", value: "," }, ArgKV { key: "join", value: "\\n" }], std.bytes.of_str("a,b,c"))?)? == "a\nb\nc"
+    let sh = run_op("bit_shift", [ArgKV { key: "mode", value: "rol" }, ArgKV { key: "amount", value: "2" }], [0b1001_0001])?
+    assert run_op("bit_shift", [ArgKV { key: "mode", value: "ror" }, ArgKV { key: "amount", value: "2" }], sh)? == [0b1001_0001]
+    let stats = std.text.from_utf8(run_op("count_stats", [], std.bytes.of_str("hello world"))?)?
+    assert stats.contains("bytes: 11") && stats.contains("words: 2") && stats.contains("entropy:")
+    assert std.text.from_utf8(run_op("strip_ansi", [], std.bytes.of_str("\x1b[31mred\x1b[0m"))?)? == "red"
+
+    // Crypto (unaudited pre-alpha) round trips
+    let aes_args: Vec<ArgKV> = [
+        ArgKV { key: "key_hex", value: "000102030405060708090a0b0c0d0e0f" },
+        ArgKV { key: "nonce_hex", value: "000000000000000000000001" },
+        ArgKV { key: "aad", value: "hdr" },
+    ]
+    let aes_ct = run_op("aes_gcm_encrypt", aes_args, raw)?
+    assert run_op("aes_gcm_decrypt", aes_args, aes_ct)? == raw
+
+    let ch_args: Vec<ArgKV> = [
+        ArgKV { key: "key_hex", value: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" },
+        ArgKV { key: "nonce_hex", value: "000000000000000000000001" },
+    ]
+    let ch_ct = run_op("chacha20_poly1305_encrypt", ch_args, raw)?
+    assert run_op("chacha20_poly1305_decrypt", ch_args, ch_ct)? == raw
+
+    assert std.text.from_utf8(run_op("pbkdf2_sha256", [ArgKV { key: "salt", value: "salt" }, ArgKV { key: "iterations", value: "10" }], std.bytes.of_str("pw"))?)?.len() == 64
+    assert std.text.from_utf8(run_op("hkdf_sha256", [ArgKV { key: "salt", value: "s" }, ArgKV { key: "info", value: "i" }], std.bytes.of_str("ikm"))?)?.len() == 64
+    assert std.text.from_utf8(run_op("argon2id", [ArgKV { key: "salt", value: "12345678" }, ArgKV { key: "mem_kib", value: "64" }, ArgKV { key: "iterations", value: "1" }], std.bytes.of_str("pw"))?)?.len() == 64
+
+    // Fork flow op: split lines, base64 encode each, join with \n
+    let forked = bake(parse_pipeline("fork | to_base64")?, std.bytes.of_str("a\nb\nc"))
+    assert forked.meta.ok
+    assert std.text.from_utf8(forked.output)? == "YQ==\nYg==\nYw=="
+
+    // Breakpoint stops early & inspect_step returns intermediate output
+    let bp_recipe = Recipe {
+        steps: [
+            RecipeStep { op: "to_base64", enabled: true, breakpoint: true, args: [] },
+            RecipeStep { op: "sha256", enabled: true, breakpoint: false, args: [] },
+        ],
+        inspect_step: -1,
+    }
+    let bp = bake(bp_recipe, std.bytes.of_str("hi"))
+    assert bp.meta.ok && bp.meta.stopped_at_step == 0
+    assert std.text.from_utf8(bp.output)? == "aGk="
+
+    let insp_recipe = Recipe {
+        steps: [
+            RecipeStep { op: "to_base64", enabled: true, breakpoint: false, args: [] },
+            RecipeStep { op: "sha256", enabled: true, breakpoint: false, args: [] },
+        ],
+        inspect_step: 0,
+    }
+    let insp = bake(insp_recipe, std.bytes.of_str("hi"))
+    assert insp.meta.ok && insp.meta.inspected_step == 0 && insp.meta.steps.len() == 2
+    assert std.text.from_utf8(insp.output)? == "aGk="
+}
+
+test "pure blood package ops regex brotli csv md binfmt" {
+    let matches = std.text.from_utf8(run_op(
+        "regex_match",
+        [ArgKV { key: "pattern", value: "[0-9]+" }, ArgKV { key: "join", value: "," }],
+        std.bytes.of_str("a1 b22 c333"),
+    )?)?
+    assert matches == "1,22,333"
+
+    let repl = std.text.from_utf8(run_op(
+        "regex_replace",
+        [ArgKV { key: "pattern", value: "[0-9]+" }, ArgKV { key: "replacement", value: "#" }],
+        std.bytes.of_str("a1 b22"),
+    )?)?
+    assert repl == "a# b#"
+
+    let raw = std.bytes.of_str("BloodyChef brotli test payload! BloodyChef brotli test payload!")
+    let br = run_op("brotli_compress", [ArgKV { key: "quality", value: "4" }], raw)?
+    assert run_op("brotli_decompress", [], br)? == raw
+
+    let csv_in = std.bytes.of_str("name,score\nAda,100\nBob,42\n")
+    let json_out = std.text.from_utf8(run_op("csv_to_json", [], csv_in)?)?
+    assert json_out.contains("\"Ada\"") && json_out.contains("\"100\"") && json_out.contains("\"Bob\"")
+
+    let html = std.text.from_utf8(run_op("md_to_html", [], std.bytes.of_str("# Hello\n\n**bold**"))?)?
+    assert html.contains("<h1") && html.contains("<strong>bold</strong>")
+
+    let info = std.text.from_utf8(run_op("binfmt_info", [], std.bytes.of_str("hello binary strings!"))?)?
+    assert info.contains("ASCII strings")
+}

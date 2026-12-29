@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  blood-and-web:
+    # Private development uses jobvm self-hosted runners.
+    # Switch to `ubuntu-latest` when making the repository public.
+    runs-on: [self-hosted, jobvm]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Blood toolchain is installed
+        run: |
+          if ! command -v blood >/dev/null 2>&1; then
+            if [ -x "$HOME/.blood/bin/blood" ]; then
+              echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+            else
+              curl -fsSL https://blood-lang.org/install.sh | sh
+              echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+            fi
+          fi
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood --version
+
+      - name: Blood check, lint, unit tests, and seeded property/fuzz tests
+        run: |
+          blood check
+          blood lint
+          blood test
+          blood test --seeds 0:50 core/
+
+      - name: Build & test WASM module
+        run: |
+          ./scripts/build-wasm.sh
+          bun scripts/test-wasm.mjs
+
+      - name: Build native bchef CLI + standalone tools & run Linux parity tests
+        run: |
+          ./scripts/build-tools.sh
+          bun scripts/test-cli.mjs
+
+      - name: Test & build web PWA
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun test
+          bun run build

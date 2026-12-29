@@ -1,0 +1,579 @@
+namespace bloodychef.core
+
+pub fn resolve_op_id(name: str) -> Option<str> {
+    let low = std.text.ascii_lower_str(name.trim()).replace("-", "_")
+    match low {
+        "to_base64" | "b64" | "base64" | "base64_encode" => .Some("to_base64"),
+        "from_base64" | "b64d" | "unbase64" | "base64_decode" => .Some("from_base64"),
+        "to_base32" | "b32" | "base32" => .Some("to_base32"),
+        "from_base32" | "b32d" | "unbase32" => .Some("from_base32"),
+        "to_base58" | "b58" | "base58" => .Some("to_base58"),
+        "from_base58" | "b58d" | "unbase58" => .Some("from_base58"),
+        "to_hex" | "hex" | "hex_encode" => .Some("to_hex"),
+        "from_hex" | "hexd" | "unhex" | "hex_decode" => .Some("from_hex"),
+        "hex_dump" | "hexdump" | "xxd" => .Some("hex_dump"),
+        "to_binary" | "bin" | "binary" => .Some("to_binary"),
+        "from_binary" | "bind" | "unbinary" => .Some("from_binary"),
+        "to_charcode" | "charcode" => .Some("to_charcode"),
+        "from_charcode" | "uncharcode" => .Some("from_charcode"),
+        "url_encode" | "urlencode" => .Some("url_encode"),
+        "url_decode" | "urldecode" => .Some("url_decode"),
+        "html_encode" | "escape_html" => .Some("html_encode"),
+        "html_decode" | "unescape_html" => .Some("html_decode"),
+        "escape_unicode" | "unicode_escape" => .Some("escape_unicode"),
+        "unescape_unicode" | "unicode_unescape" => .Some("unescape_unicode"),
+        "punycode_encode" | "punycode" => .Some("punycode_encode"),
+        "punycode_decode" | "unpunycode" => .Some("punycode_decode"),
+        "md5" => .Some("md5"),
+        "sha1" | "sha_1" => .Some("sha1"),
+        "sha256" | "sha_256" => .Some("sha256"),
+        "sha384" | "sha_384" => .Some("sha384"),
+        "sha512" | "sha_512" => .Some("sha512"),
+        "sha3_256" | "sha3" => .Some("sha3_256"),
+        "sha3_512" => .Some("sha3_512"),
+        "keccak256" | "keccak" => .Some("keccak256"),
+        "blake2b" | "b2sum" => .Some("blake2b"),
+        "blake2s" => .Some("blake2s"),
+        "blake3" | "b3sum" => .Some("blake3"),
+        "hmac" => .Some("hmac"),
+        "checksum" | "crc32" => .Some("checksum"),
+        "gzip" | "gz" => .Some("gzip"),
+        "gunzip" | "ungz" | "gzd" | "gzip_decode" => .Some("gunzip"),
+        "deflate" => .Some("deflate"),
+        "inflate" => .Some("inflate"),
+        "zstd_compress" | "zstd" => .Some("zstd_compress"),
+        "zstd_decompress" | "unzstd" | "zstdd" => .Some("zstd_decompress"),
+        "json_pretty" | "jq_pretty" | "json_beautify" => .Some("json_pretty"),
+        "json_minify" | "jq" | "json_compact" => .Some("json_minify"),
+        "jwt_decode" | "jwt" => .Some("jwt_decode"),
+        "url_parse" | "parse_url" => .Some("url_parse"),
+        "from_unix_timestamp" | "from_unix" | "epoch" => .Some("from_unix_timestamp"),
+        "to_unix_timestamp" | "to_unix" => .Some("to_unix_timestamp"),
+        "convert_base" | "radix" => .Some("convert_base"),
+        "swap_endianness" | "bswap" => .Some("swap_endianness"),
+        "xor" => .Some("xor"),
+        "rot13" | "caesar" => .Some("rot13"),
+        "reverse" | "rev" => .Some("reverse"),
+        "change_case" | "case" => .Some("change_case"),
+        "sort_lines" | "sort" => .Some("sort_lines"),
+        "unique_lines" | "uniq" => .Some("unique_lines"),
+        "strip_whitespace" | "trim" => .Some("strip_whitespace"),
+        "find_replace" | "replace" => .Some("find_replace"),
+        "split_join" => .Some("split_join"),
+        "bit_shift" => .Some("bit_shift"),
+        "count_stats" | "stats" | "entropy" => .Some("count_stats"),
+        "strip_ansi" | "deansi" => .Some("strip_ansi"),
+        "aes_gcm_encrypt" | "aes_enc" => .Some("aes_gcm_encrypt"),
+        "aes_gcm_decrypt" | "aes_dec" => .Some("aes_gcm_decrypt"),
+        "chacha20_poly1305_encrypt" | "chacha_enc" => .Some("chacha20_poly1305_encrypt"),
+        "chacha20_poly1305_decrypt" | "chacha_dec" => .Some("chacha20_poly1305_decrypt"),
+        "pbkdf2_sha256" | "pbkdf2" => .Some("pbkdf2_sha256"),
+        "hkdf_sha256" | "hkdf" => .Some("hkdf_sha256"),
+        "argon2id" | "argon2" => .Some("argon2id"),
+        "regex_match" | "grep" | "regex" => .Some("regex_match"),
+        "regex_replace" => .Some("regex_replace"),
+        "brotli_compress" | "brotli" | "br" => .Some("brotli_compress"),
+        "brotli_decompress" | "unbrotli" | "unbr" => .Some("brotli_decompress"),
+        "csv_to_json" | "csv" => .Some("csv_to_json"),
+        "md_to_html" | "markdown" | "md" => .Some("md_to_html"),
+        "binfmt_info" | "elf" | "bininfo" => .Some("binfmt_info"),
+        "json_to_csv" | "j2csv" => .Some("json_to_csv"),
+        "toml_to_json" | "toml" => .Some("toml_to_json"),
+        "yaml_to_json" | "yaml" => .Some("yaml_to_json"),
+        "cbor_to_json" | "cbor" => .Some("cbor_to_json"),
+        "msgpack_to_json" | "msgpack" => .Some("msgpack_to_json"),
+        "lz4_compress" | "lz4" => .Some("lz4_compress"),
+        "lz4_decompress" | "unlz4" => .Some("lz4_decompress"),
+        "snappy_compress" | "snappy" => .Some("snappy_compress"),
+        "snappy_decompress" | "unsnappy" => .Some("snappy_decompress"),
+        "xz_compress" | "xz" => .Some("xz_compress"),
+        "xz_decompress" | "unxz" => .Some("xz_decompress"),
+        "zip_list" | "zipls" => .Some("zip_list"),
+        "zip_extract" | "unzip" => .Some("zip_extract"),
+        "tar_list" | "tarls" => .Some("tar_list"),
+        "tar_extract" | "untar" => .Some("tar_extract"),
+        "pdf_text" | "pdf" => .Some("pdf_text"),
+        "mermaid_to_svg" | "mermaid" => .Some("mermaid_to_svg"),
+        "color_convert" | "color" => .Some("color_convert"),
+        "image_info" | "imginfo" => .Some("image_info"),
+        "ed25519_public" | "ed25519_pub" => .Some("ed25519_public"),
+        "ed25519_sign" => .Some("ed25519_sign"),
+        "ed25519_verify" => .Some("ed25519_verify"),
+        "x25519_public" | "x25519_pub" => .Some("x25519_public"),
+        "x25519_shared" => .Some("x25519_shared"),
+        "register" | "reg" => .Some("register"),
+        "label" => .Some("label"),
+        "conditional_jump" | "cjump" | "jmp" => .Some("conditional_jump"),
+        "fork" => .Some("fork"),
+        _ => .None,
+    }
+}
+
+pub fn run_op(op_name: str, args: [ArgKV], input: [u8]) -> Vec<u8> fails { OpError } {
+    let .Some(id) = resolve_op_id(op_name) else {
+        fail OpError { message: "unknown operation '$op_name'" }
+    }
+    match id {
+        "to_base64" => run_to_base64(input, args)?,
+        "from_base64" => run_from_base64(input, args)?,
+        "to_base32" => run_to_base32(input, args)?,
+        "from_base32" => run_from_base32(input, args)?,
+        "to_base58" => run_to_base58(input),
+        "from_base58" => run_from_base58(input)?,
+        "to_hex" => run_to_hex(input, args)?,
+        "from_hex" => decode_hex_bytes(input)?,
+        "hex_dump" => run_hex_dump(input, args)?,
+        "to_binary" => run_to_binary(input, args),
+        "from_binary" => run_from_binary(input)?,
+        "to_charcode" => run_to_charcode(input, args)?,
+        "from_charcode" => run_from_charcode(input, args)?,
+        "url_encode" => run_url_encode(input, args),
+        "url_decode" => run_url_decode(input, args)?,
+        "html_encode" => run_html_encode(input),
+        "html_decode" => run_html_decode(input),
+        "escape_unicode" => run_escape_unicode(input)?,
+        "unescape_unicode" => run_unescape_unicode(input)?,
+        "punycode_encode" => run_punycode_encode(input)?,
+        "punycode_decode" => run_punycode_decode(input)?,
+        "md5" => run_md5(input, args)?,
+        "sha1" => run_sha1(input, args)?,
+        "sha256" => run_sha256(input, args)?,
+        "sha384" => run_sha384(input, args)?,
+        "sha512" => run_sha512(input, args)?,
+        "sha3_256" => run_sha3_256(input, args)?,
+        "sha3_512" => run_sha3_512(input, args)?,
+        "keccak256" => run_keccak256(input, args)?,
+        "blake2b" => run_blake2b(input, args)?,
+        "blake2s" => run_blake2s(input, args)?,
+        "blake3" => run_blake3(input, args)?,
+        "hmac" => run_hmac(input, args)?,
+        "checksum" => run_checksum(input, args)?,
+        "gzip" => run_gzip(input, args)?,
+        "gunzip" => run_gunzip(input, args)?,
+        "deflate" => run_deflate(input, args)?,
+        "inflate" => run_inflate(input, args)?,
+        "zstd_compress" => run_zstd_compress(input),
+        "zstd_decompress" => run_zstd_decompress(input, args)?,
+        "json_pretty" => run_json_pretty(input, args)?,
+        "json_minify" => run_json_minify(input)?,
+        "jwt_decode" => run_jwt_decode(input)?,
+        "url_parse" => run_url_parse(input)?,
+        "from_unix_timestamp" => run_from_unix_timestamp(input, args)?,
+        "to_unix_timestamp" => run_to_unix_timestamp(input, args)?,
+        "convert_base" => run_convert_base(input, args)?,
+        "swap_endianness" => run_swap_endianness(input, args)?,
+        "xor" => run_xor(input, args)?,
+        "rot13" => run_rot13(input, args)?,
+        "reverse" => run_reverse(input, args),
+        "change_case" => run_change_case(input, args)?,
+        "sort_lines" => run_sort_lines(input, args)?,
+        "unique_lines" => run_unique_lines(input)?,
+        "strip_whitespace" => run_strip_whitespace(input, args)?,
+        "find_replace" => run_find_replace(input, args)?,
+        "split_join" => run_split_join(input, args)?,
+        "bit_shift" => run_bit_shift(input, args)?,
+        "count_stats" => run_count_stats(input),
+        "strip_ansi" => run_strip_ansi(input),
+        "aes_gcm_encrypt" => run_aes_gcm_encrypt(input, args)?,
+        "aes_gcm_decrypt" => run_aes_gcm_decrypt(input, args)?,
+        "chacha20_poly1305_encrypt" => run_chacha20_encrypt(input, args)?,
+        "chacha20_poly1305_decrypt" => run_chacha20_decrypt(input, args)?,
+        "pbkdf2_sha256" => run_pbkdf2_sha256(input, args)?,
+        "hkdf_sha256" => run_hkdf_sha256(input, args)?,
+        "argon2id" => run_argon2id(input, args)?,
+        "regex_match" => run_regex_match(input, args)?,
+        "regex_replace" => run_regex_replace(input, args)?,
+        "brotli_compress" => run_brotli_compress(input, args)?,
+        "brotli_decompress" => run_brotli_decompress(input, args)?,
+        "csv_to_json" => run_csv_to_json(input, args)?,
+        "md_to_html" => run_md_to_html(input)?,
+        "binfmt_info" => run_binfmt_info(input),
+        "json_to_csv" => run_json_to_csv(input, args)?,
+        "toml_to_json" => run_toml_to_json(input)?,
+        "yaml_to_json" => run_yaml_to_json(input)?,
+        "cbor_to_json" => run_cbor_to_json(input)?,
+        "msgpack_to_json" => run_msgpack_to_json(input)?,
+        "lz4_compress" => run_lz4_compress(input),
+        "lz4_decompress" => run_lz4_decompress(input, args)?,
+        "snappy_compress" => run_snappy_compress(input),
+        "snappy_decompress" => run_snappy_decompress(input, args)?,
+        "xz_compress" => run_xz_compress(input),
+        "xz_decompress" => run_xz_decompress(input, args)?,
+        "zip_list" => run_zip_list(input)?,
+        "zip_extract" => run_zip_extract(input, args)?,
+        "tar_list" => run_tar_list(input)?,
+        "tar_extract" => run_tar_extract(input, args)?,
+        "pdf_text" => run_pdf_text(input)?,
+        "mermaid_to_svg" => run_mermaid_to_svg(input, args)?,
+        "color_convert" => run_color_convert(input)?,
+        "image_info" => run_image_info(input)?,
+        "ed25519_public" => run_ed25519_public(args)?,
+        "ed25519_sign" => run_ed25519_sign(input, args)?,
+        "ed25519_verify" => run_ed25519_verify(input, args)?,
+        "x25519_public" => run_x25519_public(args)?,
+        "x25519_shared" => run_x25519_shared(args)?,
+        "register" | "label" | "conditional_jump" | "fork" => fail OpError { message: "$op_name must be executed inside a recipe (use bake)" },
+        _ => fail OpError { message: "unknown operation '$op_name'" },
+    }
+}
+
+fn case_arg() -> Vec<ArgSpec> {
+    [ArgSpec { name: "case", label: "Case", kind: "select", default_val: "lower", options: ["lower", "upper"] }]
+}
+
+pub fn catalog() -> Vec<OpMeta> {
+    [
+        // Encoding
+        OpMeta { id: "to_base64", name: "To Base64", category: "Encoding", description: "Encode bytes to Base64 (standard or URL-safe, padded or unpadded).", aliases: ["b64", "base64", "to-base64"], args: [ArgSpec { name: "alphabet", label: "Alphabet", kind: "select", default_val: "standard", options: ["standard", "standard_nopad", "url", "url_nopad"] }] },
+        OpMeta { id: "from_base64", name: "From Base64", category: "Encoding", description: "Decode Base64 text into raw bytes. Lenient mode ignores whitespace.", aliases: ["b64d", "unbase64", "from-base64"], args: [ArgSpec { name: "alphabet", label: "Alphabet", kind: "select", default_val: "standard", options: ["standard", "standard_nopad", "url", "url_nopad"] }, ArgSpec { name: "lenient", label: "Ignore whitespace", kind: "bool", default_val: "true", options: [] }] },
+        OpMeta { id: "to_base32", name: "To Base32", category: "Encoding", description: "Encode bytes to Base32 (RFC 4648 or hex alphabet).", aliases: ["b32", "base32"], args: [ArgSpec { name: "alphabet", label: "Alphabet", kind: "select", default_val: "standard", options: ["standard", "standard_nopad", "hex", "hex_nopad"] }] },
+        OpMeta { id: "from_base32", name: "From Base32", category: "Encoding", description: "Decode Base32 text into raw bytes.", aliases: ["b32d", "unbase32"], args: [ArgSpec { name: "alphabet", label: "Alphabet", kind: "select", default_val: "standard", options: ["standard", "standard_nopad", "hex", "hex_nopad"] }] },
+        OpMeta { id: "to_base58", name: "To Base58", category: "Encoding", description: "Encode bytes using the Bitcoin Base58 alphabet.", aliases: ["b58", "base58"], args: [] },
+        OpMeta { id: "from_base58", name: "From Base58", category: "Encoding", description: "Decode Bitcoin Base58 text into raw bytes.", aliases: ["b58d", "unbase58"], args: [] },
+        OpMeta { id: "to_hex", name: "To Hex", category: "Encoding", description: "Encode bytes as hexadecimal with optional case and delimiter.", aliases: ["hex", "to-hex"], args: [ArgSpec { name: "case", label: "Case", kind: "select", default_val: "lower", options: ["lower", "upper"] }, ArgSpec { name: "delimiter", label: "Delimiter", kind: "select", default_val: "none", options: ["none", "space", "colon"] }] },
+        OpMeta { id: "from_hex", name: "From Hex", category: "Encoding", description: "Decode hex bytes (strips whitespace, ':', '-', ',', and 0x).", aliases: ["hexd", "unhex", "from-hex"], args: [] },
+        OpMeta { id: "hex_dump", name: "To Hex Dump", category: "Encoding", description: "Format bytes as canonical offset + hex + ASCII dump.", aliases: ["hexdump", "xxd"], args: [ArgSpec { name: "width", label: "Bytes per line", kind: "select", default_val: "16", options: ["16", "8"] }] },
+        OpMeta { id: "to_binary", name: "To Binary", category: "Encoding", description: "Encode each byte as 8 binary digits.", aliases: ["bin", "binary"], args: [ArgSpec { name: "delimiter", label: "Delimiter", kind: "select", default_val: "space", options: ["space", "none"] }] },
+        OpMeta { id: "from_binary", name: "From Binary", category: "Encoding", description: "Decode 8-bit binary strings into raw bytes.", aliases: ["bind", "unbinary"], args: [] },
+        OpMeta { id: "to_charcode", name: "To Charcode", category: "Encoding", description: "Convert bytes to hex, decimal, or octal character codes.", aliases: ["charcode"], args: [ArgSpec { name: "base", label: "Base", kind: "select", default_val: "16", options: ["16", "10", "8"] }, ArgSpec { name: "delimiter", label: "Delimiter", kind: "select", default_val: "space", options: ["space", "comma"] }] },
+        OpMeta { id: "from_charcode", name: "From Charcode", category: "Encoding", description: "Parse hex, decimal, or octal character codes into bytes.", aliases: ["uncharcode"], args: [ArgSpec { name: "base", label: "Base", kind: "select", default_val: "16", options: ["16", "10", "8"] }] },
+        OpMeta { id: "url_encode", name: "URL Encode", category: "Encoding", description: "Percent-encode bytes for URL components or query forms.", aliases: ["urlencode"], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "component", options: ["component", "form"] }] },
+        OpMeta { id: "url_decode", name: "URL Decode", category: "Encoding", description: "Decode percent-encoded URL components or query forms.", aliases: ["urldecode"], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "component", options: ["component", "form"] }] },
+        OpMeta { id: "html_encode", name: "To HTML Entity", category: "Encoding", description: "Escape &, <, >, \", and ' as HTML entities.", aliases: ["escape-html"], args: [] },
+        OpMeta { id: "html_decode", name: "From HTML Entity", category: "Encoding", description: "Decode named and numeric (&#...;, &#x...;) HTML entities.", aliases: ["unescape-html"], args: [] },
+        OpMeta { id: "escape_unicode", name: "Escape Unicode", category: "Encoding", description: "Escape non-ASCII and control characters as \\uXXXX sequences.", aliases: ["unicode-escape"], args: [] },
+        OpMeta { id: "unescape_unicode", name: "Unescape Unicode", category: "Encoding", description: "Decode \\uXXXX, surrogate pairs, and standard C/JSON escapes.", aliases: ["unicode-unescape"], args: [] },
+        OpMeta { id: "punycode_encode", name: "To Punycode", category: "Encoding", description: "Encode Unicode text using RFC 3492 Punycode.", aliases: ["punycode"], args: [] },
+        OpMeta { id: "punycode_decode", name: "From Punycode", category: "Encoding", description: "Decode RFC 3492 Punycode back to Unicode.", aliases: ["unpunycode"], args: [] },
+        // Hashing
+        OpMeta { id: "md5", name: "MD5", category: "Hashing", description: "Compute MD5 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: [], args: case_arg() },
+        OpMeta { id: "sha1", name: "SHA-1", category: "Hashing", description: "Compute SHA-1 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: ["sha-1"], args: case_arg() },
+        OpMeta { id: "sha256", name: "SHA-256", category: "Hashing", description: "Compute SHA-256 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: ["sha-256"], args: case_arg() },
+        OpMeta { id: "sha384", name: "SHA-384", category: "Hashing", description: "Compute SHA-384 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: ["sha-384"], args: case_arg() },
+        OpMeta { id: "sha512", name: "SHA-512", category: "Hashing", description: "Compute SHA-512 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: ["sha-512"], args: case_arg() },
+        OpMeta { id: "sha3_256", name: "SHA3-256", category: "Hashing", description: "Compute SHA3-256 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: ["sha3"], args: case_arg() },
+        OpMeta { id: "sha3_512", name: "SHA3-512", category: "Hashing", description: "Compute SHA3-512 hex digest (unaudited pre-alpha Blood std.crypto).", aliases: [], args: case_arg() },
+        OpMeta { id: "keccak256", name: "Keccak-256", category: "Hashing", description: "Compute Ethereum-style Keccak-256 hex digest.", aliases: ["keccak"], args: case_arg() },
+        OpMeta { id: "blake2b", name: "BLAKE2b-512", category: "Hashing", description: "Compute BLAKE2b 512-bit digest.", aliases: ["b2sum"], args: case_arg() },
+        OpMeta { id: "blake2s", name: "BLAKE2s-256", category: "Hashing", description: "Compute BLAKE2s 256-bit digest.", aliases: [], args: case_arg() },
+        OpMeta { id: "blake3", name: "BLAKE3", category: "Hashing", description: "Compute BLAKE3 256-bit digest (unaudited pre-alpha Blood std.hash).", aliases: ["b3sum"], args: case_arg() },
+        OpMeta { id: "hmac", name: "HMAC", category: "Hashing", description: "Compute keyed HMAC (SHA-1/256/384/512; unaudited).", aliases: [], args: [ArgSpec { name: "alg", label: "Algorithm", kind: "select", default_val: "sha256", options: ["sha256", "sha512", "sha384", "sha1"] }, ArgSpec { name: "key", label: "Key", kind: "text", default_val: "secret", options: [] }, ArgSpec { name: "key_encoding", label: "Key encoding", kind: "select", default_val: "utf8", options: ["utf8", "hex"] }, ArgSpec { name: "case", label: "Case", kind: "select", default_val: "lower", options: ["lower", "upper"] }] },
+        OpMeta { id: "checksum", name: "Checksum", category: "Hashing", description: "Compute CRC32, CRC32C, Adler32, FNV-1a 64, or xxHash64.", aliases: ["crc32"], args: [ArgSpec { name: "alg", label: "Algorithm", kind: "select", default_val: "crc32", options: ["crc32", "crc32c", "adler32", "fnv1a64", "xxh64"] }, ArgSpec { name: "case", label: "Case", kind: "select", default_val: "lower", options: ["lower", "upper"] }] },
+        // Compression
+        OpMeta { id: "gzip", name: "Gzip", category: "Compression", description: "Compress input bytes into a Gzip stream.", aliases: ["gz"], args: [ArgSpec { name: "level", label: "Level (1-9)", kind: "number", default_val: "6", options: [] }] },
+        OpMeta { id: "gunzip", name: "Gunzip", category: "Compression", description: "Decompress a Gzip stream with a max output limit.", aliases: ["ungz", "gzd"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "deflate", name: "Deflate", category: "Compression", description: "Compress with raw Deflate or Zlib wrapper.", aliases: [], args: [ArgSpec { name: "format", label: "Format", kind: "select", default_val: "raw", options: ["raw", "zlib"] }, ArgSpec { name: "level", label: "Level (1-9)", kind: "number", default_val: "6", options: [] }] },
+        OpMeta { id: "inflate", name: "Inflate", category: "Compression", description: "Decompress raw Deflate or Zlib stream.", aliases: [], args: [ArgSpec { name: "format", label: "Format", kind: "select", default_val: "raw", options: ["raw", "zlib"] }, ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "zstd_compress", name: "Zstd Compress", category: "Compression", description: "Compress input bytes using Zstandard.", aliases: ["zstd"], args: [] },
+        OpMeta { id: "zstd_decompress", name: "Zstd Decompress", category: "Compression", description: "Decompress a Zstandard frame.", aliases: ["unzstd", "zstdd"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        // Data Format
+        OpMeta { id: "json_pretty", name: "JSON Beautify", category: "Data Format", description: "Validate and pretty-print JSON.", aliases: ["jq-pretty", "json-pretty"], args: [ArgSpec { name: "indent", label: "Indent", kind: "select", default_val: "2", options: ["2", "4"] }] },
+        OpMeta { id: "json_minify", name: "JSON Minify", category: "Data Format", description: "Validate and strip non-significant JSON whitespace.", aliases: ["jq", "json-minify"], args: [] },
+        OpMeta { id: "jwt_decode", name: "JWT Decode", category: "Data Format", description: "Decode a JWT header, payload, and signature hex (does not verify).", aliases: ["jwt"], args: [] },
+        OpMeta { id: "url_parse", name: "Parse URI", category: "Data Format", description: "Break a URL into scheme, host, port, path, query params, and fragment.", aliases: ["parse-url"], args: [] },
+        OpMeta { id: "from_unix_timestamp", name: "From UNIX Timestamp", category: "Data Format", description: "Convert epoch seconds/ms/us/ns into UTC RFC3339.", aliases: ["from-unix", "epoch"], args: [ArgSpec { name: "unit", label: "Unit", kind: "select", default_val: "s", options: ["s", "ms", "us", "ns"] }] },
+        OpMeta { id: "to_unix_timestamp", name: "To UNIX Timestamp", category: "Data Format", description: "Convert RFC3339 UTC timestamp into epoch seconds/ms/us/ns.", aliases: ["to-unix"], args: [ArgSpec { name: "unit", label: "Unit", kind: "select", default_val: "s", options: ["s", "ms", "us", "ns"] }] },
+        OpMeta { id: "convert_base", name: "Convert Base", category: "Data Format", description: "Convert unsigned/signed 64-bit integer between bases 2 and 36.", aliases: ["radix"], args: [ArgSpec { name: "from_base", label: "From base", kind: "number", default_val: "10", options: [] }, ArgSpec { name: "to_base", label: "To base", kind: "number", default_val: "16", options: [] }] },
+        OpMeta { id: "swap_endianness", name: "Swap Endianness", category: "Data Format", description: "Reverse byte order within 2, 4, or 8-byte words.", aliases: ["bswap"], args: [ArgSpec { name: "word_size", label: "Word size (bytes)", kind: "select", default_val: "4", options: ["2", "4", "8"] }] },
+        // Text & Bytes
+        OpMeta { id: "xor", name: "XOR", category: "Text & Bytes", description: "Repeating-key XOR cipher (UTF-8 or hex key).", aliases: [], args: [ArgSpec { name: "key", label: "Key", kind: "text", default_val: "key", options: [] }, ArgSpec { name: "key_encoding", label: "Key encoding", kind: "select", default_val: "utf8", options: ["utf8", "hex"] }] },
+        OpMeta { id: "rot13", name: "ROT13 / Caesar", category: "Text & Bytes", description: "Rotate ASCII letters by a configurable shift (default 13).", aliases: ["caesar"], args: [ArgSpec { name: "shift", label: "Shift", kind: "number", default_val: "13", options: [] }] },
+        OpMeta { id: "reverse", name: "Reverse", category: "Text & Bytes", description: "Reverse raw bytes or line order.", aliases: ["rev"], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "bytes", options: ["bytes", "lines"] }] },
+        OpMeta { id: "change_case", name: "Change Case", category: "Text & Bytes", description: "Transform ASCII letter casing (upper, lower, title, swap).", aliases: ["case"], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "upper", options: ["upper", "lower", "title", "swap"] }] },
+        OpMeta { id: "sort_lines", name: "Sort Lines", category: "Text & Bytes", description: "Sort lines ascending or descending with optional dedup.", aliases: ["sort"], args: [ArgSpec { name: "order", label: "Order", kind: "select", default_val: "asc", options: ["asc", "desc"] }, ArgSpec { name: "unique", label: "Unique", kind: "bool", default_val: "false", options: [] }, ArgSpec { name: "ignore_case", label: "Ignore case", kind: "bool", default_val: "false", options: [] }] },
+        OpMeta { id: "unique_lines", name: "Unique Lines", category: "Text & Bytes", description: "Remove duplicate lines while preserving first-seen order.", aliases: ["uniq"], args: [] },
+        OpMeta { id: "strip_whitespace", name: "Strip Whitespace", category: "Text & Bytes", description: "Trim outer whitespace, drop blank lines, or strip all ASCII whitespace.", aliases: ["trim"], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "trim", options: ["trim", "lines", "all"] }] },
+        OpMeta { id: "find_replace", name: "Find / Replace", category: "Text & Bytes", description: "Literal find and replace (supports \\n and \\t escapes).", aliases: ["replace"], args: [ArgSpec { name: "find", label: "Find", kind: "text", default_val: "", options: [] }, ArgSpec { name: "replace", label: "Replace", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "split_join", name: "Split / Join", category: "Text & Bytes", description: "Split text by delimiter and rejoin with another (supports \\n, \\t).", aliases: [], args: [ArgSpec { name: "split", label: "Split delimiter", kind: "text", default_val: ",", options: [] }, ArgSpec { name: "join", label: "Join delimiter", kind: "text", default_val: "\\n", options: [] }] },
+        OpMeta { id: "bit_shift", name: "Bit Shift / Rotate", category: "Text & Bytes", description: "Shift or rotate every byte by 1–7 bits.", aliases: [], args: [ArgSpec { name: "mode", label: "Mode", kind: "select", default_val: "rol", options: ["rol", "ror", "left", "right"] }, ArgSpec { name: "amount", label: "Bits (1-7)", kind: "number", default_val: "1", options: [] }] },
+        OpMeta { id: "count_stats", name: "Byte Stats & Entropy", category: "Text & Bytes", description: "Compute bytes, lines, words, printable %, and Shannon entropy.", aliases: ["stats", "entropy"], args: [] },
+        OpMeta { id: "strip_ansi", name: "Strip ANSI Codes", category: "Text & Bytes", description: "Remove terminal CSI/OSC color and control escape sequences.", aliases: ["deansi"], args: [] },
+        // Crypto (pre-alpha unaudited)
+        OpMeta { id: "aes_gcm_encrypt", name: "AES-GCM Encrypt", category: "Crypto (Unaudited)", description: "AES-128/256-GCM seal (pre-alpha unaudited std.crypto; learning/CTF only).", aliases: ["aes-enc"], args: [ArgSpec { name: "key_hex", label: "Key (hex, 16/32B)", kind: "text", default_val: "000102030405060708090a0b0c0d0e0f", options: [] }, ArgSpec { name: "nonce_hex", label: "Nonce (hex, 12B)", kind: "text", default_val: "000000000000000000000001", options: [] }, ArgSpec { name: "aad", label: "AAD (UTF-8)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "aes_gcm_decrypt", name: "AES-GCM Decrypt", category: "Crypto (Unaudited)", description: "AES-128/256-GCM open (pre-alpha unaudited std.crypto; learning/CTF only).", aliases: ["aes-dec"], args: [ArgSpec { name: "key_hex", label: "Key (hex, 16/32B)", kind: "text", default_val: "000102030405060708090a0b0c0d0e0f", options: [] }, ArgSpec { name: "nonce_hex", label: "Nonce (hex, 12B)", kind: "text", default_val: "000000000000000000000001", options: [] }, ArgSpec { name: "aad", label: "AAD (UTF-8)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "chacha20_poly1305_encrypt", name: "ChaCha20-Poly1305 Encrypt", category: "Crypto (Unaudited)", description: "AEAD seal (pre-alpha unaudited std.crypto; learning/CTF only).", aliases: ["chacha-enc"], args: [ArgSpec { name: "key_hex", label: "Key (hex, 32B)", kind: "text", default_val: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", options: [] }, ArgSpec { name: "nonce_hex", label: "Nonce (hex, 12B)", kind: "text", default_val: "000000000000000000000001", options: [] }, ArgSpec { name: "aad", label: "AAD (UTF-8)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "chacha20_poly1305_decrypt", name: "ChaCha20-Poly1305 Decrypt", category: "Crypto (Unaudited)", description: "AEAD open (pre-alpha unaudited std.crypto; learning/CTF only).", aliases: ["chacha-dec"], args: [ArgSpec { name: "key_hex", label: "Key (hex, 32B)", kind: "text", default_val: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", options: [] }, ArgSpec { name: "nonce_hex", label: "Nonce (hex, 12B)", kind: "text", default_val: "000000000000000000000001", options: [] }, ArgSpec { name: "aad", label: "AAD (UTF-8)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "pbkdf2_sha256", name: "PBKDF2-SHA256", category: "Crypto (Unaudited)", description: "Derive hex key via PBKDF2-HMAC-SHA256 (unaudited).", aliases: ["pbkdf2"], args: [ArgSpec { name: "salt", label: "Salt", kind: "text", default_val: "salt", options: [] }, ArgSpec { name: "iterations", label: "Iterations", kind: "number", default_val: "10000", options: [] }, ArgSpec { name: "out_len", label: "Length (bytes)", kind: "number", default_val: "32", options: [] }] },
+        OpMeta { id: "hkdf_sha256", name: "HKDF-SHA256", category: "Crypto (Unaudited)", description: "Extract-and-expand hex key via HKDF-SHA256 (unaudited).", aliases: ["hkdf"], args: [ArgSpec { name: "salt", label: "Salt", kind: "text", default_val: "", options: [] }, ArgSpec { name: "info", label: "Info", kind: "text", default_val: "", options: [] }, ArgSpec { name: "out_len", label: "Length (bytes)", kind: "number", default_val: "32", options: [] }] },
+        OpMeta { id: "argon2id", name: "Argon2id", category: "Crypto (Unaudited)", description: "Derive hex key via Argon2id (unaudited).", aliases: ["argon2"], args: [ArgSpec { name: "salt", label: "Salt (min 8B)", kind: "text", default_val: "bloodychef-salt", options: [] }, ArgSpec { name: "mem_kib", label: "Memory (KiB)", kind: "number", default_val: "4096", options: [] }, ArgSpec { name: "iterations", label: "Iterations", kind: "number", default_val: "2", options: [] }, ArgSpec { name: "parallelism", label: "Parallelism", kind: "number", default_val: "1", options: [] }, ArgSpec { name: "out_len", label: "Length (bytes)", kind: "number", default_val: "32", options: [] }] },
+        // Flow
+        OpMeta { id: "fork", name: "Fork", category: "Flow", description: "Split input by delimiter, run all following steps on each chunk, and merge.", aliases: [], args: [ArgSpec { name: "split", label: "Split delimiter", kind: "text", default_val: "\\n", options: [] }, ArgSpec { name: "join", label: "Merge delimiter", kind: "text", default_val: "\\n", options: [] }] },
+        // Pure Blood packages
+        OpMeta { id: "regex_match", name: "Regex Extract", category: "Text & Bytes", description: "Extract all regex matches joined by delimiter.", aliases: ["grep", "regex"], args: [ArgSpec { name: "pattern", label: "Pattern", kind: "text", default_val: "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", options: [] }, ArgSpec { name: "join", label: "Join delimiter", kind: "text", default_val: "\\n", options: [] }] },
+        OpMeta { id: "regex_replace", name: "Regex Replace", category: "Text & Bytes", description: "Replace all regex matches with replacement text.", aliases: [], args: [ArgSpec { name: "pattern", label: "Pattern", kind: "text", default_val: "", options: [] }, ArgSpec { name: "replacement", label: "Replacement", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "brotli_compress", name: "Brotli Compress", category: "Compression", description: "Compress input bytes using Brotli.", aliases: ["brotli", "br"], args: [ArgSpec { name: "quality", label: "Quality (0-11)", kind: "number", default_val: "4", options: [] }] },
+        OpMeta { id: "brotli_decompress", name: "Brotli Decompress", category: "Compression", description: "Decompress Brotli-compressed bytes.", aliases: ["unbrotli", "unbr"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "csv_to_json", name: "CSV to JSON", category: "Data Format", description: "Parse RFC 4180 CSV/TSV into pretty JSON.", aliases: ["csv"], args: [ArgSpec { name: "delimiter", label: "Delimiter", kind: "select", default_val: ",", options: [",", "\\t", ";"] }, ArgSpec { name: "has_header", label: "First row is header", kind: "bool", default_val: "true", options: [] }] },
+        OpMeta { id: "md_to_html", name: "Markdown to HTML", category: "Data Format", description: "Render GitHub Flavored Markdown into sanitized HTML.", aliases: ["markdown", "md"], args: [] },
+        OpMeta { id: "binfmt_info", name: "Binary Info (ELF/Mach-O/PE)", category: "Data Format", description: "Inspect ELF64, Mach-O 64, PE, or archive headers (or extract ASCII strings).", aliases: ["elf", "bininfo"], args: [] },
+        // Extended packs & Flow
+        OpMeta { id: "json_to_csv", name: "JSON to CSV", category: "Data Format", description: "Convert a JSON array of objects into RFC 4180 CSV/TSV.", aliases: ["j2csv"], args: [ArgSpec { name: "delimiter", label: "Delimiter", kind: "select", default_val: ",", options: [",", "\\t", ";"] }] },
+        OpMeta { id: "toml_to_json", name: "TOML to JSON", category: "Data Format", description: "Parse TOML into pretty-printed JSON.", aliases: ["toml"], args: [] },
+        OpMeta { id: "yaml_to_json", name: "YAML to JSON", category: "Data Format", description: "Parse YAML 1.2.2 into pretty-printed JSON.", aliases: ["yaml"], args: [] },
+        OpMeta { id: "cbor_to_json", name: "CBOR to JSON", category: "Data Format", description: "Decode binary CBOR into pretty-printed JSON.", aliases: ["cbor"], args: [] },
+        OpMeta { id: "msgpack_to_json", name: "MessagePack to JSON", category: "Data Format", description: "Decode binary MessagePack into pretty-printed JSON.", aliases: ["msgpack"], args: [] },
+        OpMeta { id: "lz4_compress", name: "LZ4 Compress", category: "Compression", description: "Compress input bytes into an LZ4 frame.", aliases: ["lz4"], args: [] },
+        OpMeta { id: "lz4_decompress", name: "LZ4 Decompress", category: "Compression", description: "Decompress an LZ4 frame.", aliases: ["unlz4"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "snappy_compress", name: "Snappy Compress", category: "Compression", description: "Compress input bytes into a Snappy frame.", aliases: ["snappy"], args: [] },
+        OpMeta { id: "snappy_decompress", name: "Snappy Decompress", category: "Compression", description: "Decompress a Snappy frame.", aliases: ["unsnappy"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "xz_compress", name: "XZ Compress", category: "Compression", description: "Compress input bytes into an XZ (LZMA2) stream.", aliases: ["xz"], args: [] },
+        OpMeta { id: "xz_decompress", name: "XZ Decompress", category: "Compression", description: "Decompress an XZ (LZMA2) stream.", aliases: ["unxz"], args: [ArgSpec { name: "max_mb", label: "Max Output (MiB)", kind: "number", default_val: "64", options: [] }] },
+        OpMeta { id: "zip_list", name: "ZIP List", category: "Archive", description: "List entry sizes and paths inside a ZIP archive.", aliases: ["zipls"], args: [] },
+        OpMeta { id: "zip_extract", name: "ZIP Extract", category: "Archive", description: "Extract a named entry (or the first file) from a ZIP archive.", aliases: ["unzip"], args: [ArgSpec { name: "name", label: "Entry path (blank = first)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "tar_list", name: "TAR List", category: "Archive", description: "List entry sizes and paths inside a TAR archive.", aliases: ["tarls"], args: [] },
+        OpMeta { id: "tar_extract", name: "TAR Extract", category: "Archive", description: "Extract a named file (or the first file) from a TAR archive.", aliases: ["untar"], args: [ArgSpec { name: "name", label: "Entry path (blank = first)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "pdf_text", name: "PDF Extract Text", category: "Data Format", description: "Extract raw text from PDF pages.", aliases: ["pdf"], args: [] },
+        OpMeta { id: "mermaid_to_svg", name: "Mermaid to SVG", category: "Media", description: "Render Mermaid diagrams into standalone SVG (viewable in Preview tab).", aliases: ["mermaid"], args: [ArgSpec { name: "theme", label: "Theme", kind: "select", default_val: "light", options: ["light", "dark"] }] },
+        OpMeta { id: "color_convert", name: "Color Convert", category: "Media", description: "Parse hex, rgb(), or oklch() colors into hex and RGB components.", aliases: ["color"], args: [] },
+        OpMeta { id: "image_info", name: "Image Info", category: "Media", description: "Inspect PNG/JPEG/GIF/WebP/BMP/QOI dimensions, format, and channels.", aliases: ["imginfo"], args: [] },
+        OpMeta { id: "ed25519_public", name: "Ed25519 Public Key", category: "Crypto (Unaudited)", description: "Derive Ed25519 public key hex from 32-byte seed hex (unaudited).", aliases: ["ed25519-pub"], args: [ArgSpec { name: "seed_hex", label: "Seed (hex, 32B)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "ed25519_sign", name: "Ed25519 Sign", category: "Crypto (Unaudited)", description: "Sign input bytes with Ed25519 seed hex (unaudited).", aliases: [], args: [ArgSpec { name: "seed_hex", label: "Seed (hex, 32B)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "ed25519_verify", name: "Ed25519 Verify", category: "Crypto (Unaudited)", description: "Verify Ed25519 signature over input bytes (unaudited).", aliases: [], args: [ArgSpec { name: "pubkey_hex", label: "Public key (hex, 32B)", kind: "text", default_val: "", options: [] }, ArgSpec { name: "sig_hex", label: "Signature (hex, 64B)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "x25519_public", name: "X25519 Public Key", category: "Crypto (Unaudited)", description: "Derive X25519 public key hex from 32-byte secret hex (unaudited).", aliases: ["x25519-pub"], args: [ArgSpec { name: "secret_hex", label: "Secret (hex, 32B)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "x25519_shared", name: "X25519 Shared Secret", category: "Crypto (Unaudited)", description: "Compute X25519 Diffie-Hellman shared secret hex (unaudited).", aliases: [], args: [ArgSpec { name: "secret_hex", label: "Secret (hex, 32B)", kind: "text", default_val: "", options: [] }, ArgSpec { name: "peer_hex", label: "Peer pubkey (hex, 32B)", kind: "text", default_val: "", options: [] }] },
+        OpMeta { id: "register", name: "Register", category: "Flow", description: "Store current value in a named register ($$R0) for later step arguments.", aliases: ["reg"], args: [ArgSpec { name: "name", label: "Register name", kind: "text", default_val: "R0", options: [] }] },
+        OpMeta { id: "label", name: "Label", category: "Flow", description: "Mark a target position for Conditional Jump.", aliases: [], args: [ArgSpec { name: "name", label: "Label name", kind: "text", default_val: "loop", options: [] }] },
+        OpMeta { id: "conditional_jump", name: "Conditional Jump", category: "Flow", description: "Jump to a named Label if output contains (or omits) text, up to max_jumps.", aliases: ["cjump", "jmp"], args: [ArgSpec { name: "label", label: "Target label", kind: "text", default_val: "loop", options: [] }, ArgSpec { name: "contains", label: "Match substring", kind: "text", default_val: "", options: [] }, ArgSpec { name: "invert", label: "Invert match", kind: "bool", default_val: "false", options: [] }, ArgSpec { name: "max_jumps", label: "Max jumps", kind: "number", default_val: "100", options: [] }] },
+    ]
+}
+
+pub fn catalog_json() -> str {
+    std.json.encode(catalog())
+}
+
+fn count_char(bytes: [u8], target: u8) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < bytes.len() {
+        if bytes[i] == target {
+            n += 1
+        }
+        i += 1
+    }
+    n
+}
+
+fn is_b64_char(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') ||
+    (b >= 'a' && b <= 'z') ||
+    (b >= '0' && b <= '9') ||
+    b == '+' || b == '/' || b == '-' || b == '_' || b == '='
+}
+
+fn is_all_digits(bs: [u8]) -> bool {
+    if bs.is_empty() {
+        return false
+    }
+    let i: u64 = 0
+    while i < bs.len() {
+        if bs[i] < '0' || bs[i] > '9' {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+pub fn detect_magic(input: [u8]) -> Vec<MagicSuggestion> {
+    let out: Vec<MagicSuggestion> = []
+    if input.is_empty() {
+        return out
+    }
+    // Binary format magics
+    if input.len() >= 2 && input[0] == 0x1f && input[1] == 0x8b {
+        let preview = try {
+            let dec = std.compress.gzip.decompress(input, 4 * 1024 * 1024)?
+            preview_bytes(dec, 96)
+        } catch {
+            std.compress.gzip.Error.BadMagic
+            | std.compress.gzip.Error.Corrupt
+            | std.compress.gzip.Error.Truncated
+            | std.compress.gzip.Error.ChecksumMismatch
+            | std.compress.gzip.Error.OutputTooLarge => "compressed gzip stream"
+        }
+        out.push(MagicSuggestion { op: "gunzip", label: "Gunzip", confidence: 98, reason: "Gzip magic header (1f 8b)", preview })
+        return out
+    }
+    if has_prefix(input, [0x28, 0xb5, 0x2f, 0xfd]) {
+        let preview = try {
+            let dec = std.compress.zstd.decompress(input, 4 * 1024 * 1024)?
+            preview_bytes(dec, 96)
+        } catch {
+            std.compress.zstd.Error.BadMagic
+            | std.compress.zstd.Error.Corrupt
+            | std.compress.zstd.Error.OutputTooLarge
+            | std.compress.zstd.Error.UnsupportedDict
+            | std.compress.zstd.Error.DictMismatch
+            | std.compress.zstd.Error.WindowTooLarge
+            | std.compress.zstd.Error.ChecksumMismatch
+            | std.compress.zstd.Error.Truncated => "compressed zstd stream"
+        }
+        out.push(MagicSuggestion { op: "zstd_decompress", label: "Zstd Decompress", confidence: 98, reason: "Zstandard magic header (28 b5 2f fd)", preview })
+        return out
+    }
+    if input.len() >= 2 && input[0] == 0x78 && (input[1] == 0x9c || input[1] == 0xda || input[1] == 0x01) {
+        out.push(MagicSuggestion { op: "inflate", label: "Inflate (Zlib)", confidence: 82, reason: "Possible zlib header (78 9c/da/01)", preview: "zlib stream" })
+    }
+    if has_prefix(input, [0x04, 0x22, 0x4d, 0x18]) {
+        out.push(MagicSuggestion { op: "lz4_decompress", label: "LZ4 Decompress", confidence: 98, reason: "LZ4 frame magic header", preview: "LZ4 frame" })
+        return out
+    }
+    if has_prefix(input, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]) {
+        out.push(MagicSuggestion { op: "xz_decompress", label: "XZ Decompress", confidence: 98, reason: "XZ magic header", preview: "XZ stream" })
+        return out
+    }
+    if has_prefix(input, [0x50, 0x4b, 0x03, 0x04]) {
+        out.push(MagicSuggestion { op: "zip_list", label: "ZIP List", confidence: 96, reason: "ZIP archive magic (PK 03 04)", preview: "ZIP archive" })
+        return out
+    }
+    if has_prefix(input, [0x25, 0x50, 0x44, 0x46, 0x2d]) {
+        out.push(MagicSuggestion { op: "pdf_text", label: "PDF Extract Text", confidence: 96, reason: "PDF header (%PDF-)", preview: "PDF document" })
+        return out
+    }
+    if has_prefix(input, [0x89, 0x50, 0x4e, 0x47]) || has_prefix(input, [0xff, 0xd8, 0xff]) || has_prefix(input, [0x47, 0x49, 0x46, 0x38]) {
+        out.push(MagicSuggestion { op: "image_info", label: "Image Info", confidence: 94, reason: "Image header detected", preview: detect_mime_type(input) })
+        return out
+    }
+    let trimmed = trim_slice(input)
+    if trimmed.is_empty() {
+        return out
+    }
+    let first = trimmed[0]
+    let last = trimmed[trimmed.len() - 1]
+    // JSON
+    if (first == '{' && last == '}') || (first == '[' && last == ']') {
+        let ok = true
+        validate_json_input(trimmed) catch {
+            OpError { .. } => { ok = false }
+        }
+        if ok {
+            out.push(MagicSuggestion { op: "json_pretty", label: "JSON Beautify", confidence: 92, reason: "Valid JSON document", preview: preview_bytes(trimmed, 96) })
+        }
+    }
+    let text_opt: Option<str> = try {
+        .Some(std.text.from_utf8_slice(trimmed)?)
+    } catch {
+        std.Malformed { .. } => .None
+    }
+    if text_opt is .Some(text) {
+        // URL
+        if text.starts_with("http://") || text.starts_with("https://") {
+            out.push(MagicSuggestion { op: "url_parse", label: "Parse URI", confidence: 89, reason: "Looks like an HTTP(S) URL", preview: preview_bytes(trimmed, 96) })
+        }
+        // Mermaid diagram
+        if text.starts_with("graph ") || text.starts_with("flowchart ") || text.starts_with("sequenceDiagram") || text.starts_with("stateDiagram") || text.starts_with("pie ") || text.starts_with("classDiagram") {
+            out.push(MagicSuggestion { op: "mermaid_to_svg", label: "Mermaid to SVG", confidence: 90, reason: "Looks like a Mermaid diagram", preview: preview_bytes(trimmed, 80) })
+        }
+        // JWT
+        if text.starts_with("eyJ") && count_char(trimmed, '.') == 2 {
+            let header_preview = try {
+                let decoded = run_jwt_decode(trimmed)?
+                preview_bytes(decoded, 96)
+            } catch {
+                OpError { .. } => "JWT payload"
+            }
+            out.push(MagicSuggestion { op: "jwt_decode", label: "JWT Decode", confidence: 94, reason: "Looks like a 3-part JWT token", preview: header_preview })
+        }
+        // Unix timestamp (10-digit seconds or 13-digit ms)
+        if is_all_digits(trimmed) && (trimmed.len() == 10 || trimmed.len() == 13) {
+            let unit = if trimmed.len() == 13 { "ms" } else { "s" }
+            let preview = try {
+                let dt = run_from_unix_timestamp(trimmed, [ArgKV { key: "unit", value: unit.clone() }])?
+                preview_bytes(dt, 64)
+            } catch {
+                OpError { .. } => "timestamp"
+            }
+            out.push(MagicSuggestion { op: "from_unix_timestamp", label: "From UNIX Timestamp", confidence: 84, reason: "${trimmed.len()}-digit epoch ($unit)", preview })
+        }
+        // HTML entities
+        if text.contains("&lt;") || text.contains("&gt;") || text.contains("&amp;") || text.contains("&quot;") || text.contains("&#") {
+            out.push(MagicSuggestion { op: "html_decode", label: "From HTML Entity", confidence: 82, reason: "Contains HTML entity sequences", preview: preview_bytes(run_html_decode(trimmed), 96) })
+        }
+        // Percent-encoding
+        if text.contains("%20") || text.contains("%2F") || text.contains("%2f") || text.contains("%3A") || text.contains("%3a") || text.contains("%3D") || text.contains("%3d") {
+            let preview = try {
+                let d = std.enc.percent_decode_bytes(trimmed)?
+                preview_bytes(d, 96)
+            } catch {
+                std.Malformed { .. } => "URL-encoded text"
+            }
+            out.push(MagicSuggestion { op: "url_decode", label: "URL Decode", confidence: 85, reason: "Contains percent-encoded bytes", preview })
+        }
+        // Binary string
+        if trimmed.len() >= 8 {
+            let bin_dec = run_from_binary(trimmed) catch {
+                OpError { .. } => []
+            }
+            if !bin_dec.is_empty() {
+                out.push(MagicSuggestion { op: "from_binary", label: "From Binary", confidence: 88, reason: "Valid 8-bit binary bytes", preview: preview_bytes(bin_dec, 96) })
+            }
+        }
+    }
+    // Hex check
+    let hex_ok = trimmed.len() >= 4
+    let hex_dec: Vec<u8> = []
+    if hex_ok {
+        let tmp = decode_hex_bytes(trimmed) catch {
+            OpError { .. } => {
+                hex_ok = false
+                []
+            }
+        }
+        if hex_ok && tmp.len() >= 2 {
+            hex_dec = tmp
+        } else {
+            hex_ok = false
+        }
+    }
+    if hex_ok {
+        let conf: u64 = if looks_printable_utf8(hex_dec) { 86 } else { 70 }
+        let reason = if conf >= 86 { "Hex decodes to UTF-8 text" } else { "Valid hexadecimal bytes" }
+        out.push(MagicSuggestion { op: "from_hex", label: "From Hex", confidence: conf, reason, preview: preview_bytes(hex_dec, 96) })
+    }
+    // Base64 check
+    if trimmed.len() >= 8 {
+        let all_b64 = true
+        let has_pad_or_sym = false
+        let i: u64 = 0
+        while i < trimmed.len() {
+            let ch = trimmed[i]
+            if is_ascii_ws(ch) {
+                i += 1
+                continue
+            }
+            if !is_b64_char(ch) {
+                all_b64 = false
+                break
+            }
+            if ch == '+' || ch == '/' || ch == '=' {
+                has_pad_or_sym = true
+            }
+            i += 1
+        }
+        if all_b64 && (has_pad_or_sym || !hex_ok) {
+            let decoded: Vec<u8> = std.enc.base64_decode_vec_with(
+                strip_ascii_ws(trimmed),
+                std.enc.Base64.Standard,
+                std.enc.Base64Mode.Lenient,
+            ) catch {
+                std.Malformed { .. } => []
+            }
+            if decoded.len() >= 2 {
+                if decoded[0] == 0x1f && decoded[1] == 0x8b {
+                    out.push(MagicSuggestion { op: "from_base64", label: "From Base64 → Gunzip", confidence: 95, reason: "Base64 decodes to a Gzip stream", preview: "[gzip ${decoded.len()} bytes]" })
+                } else if has_prefix(decoded, [0x28, 0xb5, 0x2f, 0xfd]) {
+                    out.push(MagicSuggestion { op: "from_base64", label: "From Base64 → Zstd", confidence: 95, reason: "Base64 decodes to a Zstd stream", preview: "[zstd ${decoded.len()} bytes]" })
+                } else if looks_printable_utf8(decoded) {
+                    out.push(MagicSuggestion { op: "from_base64", label: "From Base64", confidence: 88, reason: "Base64 decodes to UTF-8 text", preview: preview_bytes(decoded, 96) })
+                } else if has_pad_or_sym {
+                    out.push(MagicSuggestion { op: "from_base64", label: "From Base64", confidence: 65, reason: "Valid Base64 bytes", preview: preview_bytes(decoded, 96) })
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn detect_magic_json(input: [u8]) -> str {
+    std.json.encode(detect_magic(input))
+}

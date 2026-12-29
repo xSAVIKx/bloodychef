@@ -1,0 +1,4 @@
+Package {
+    name: "bloodychef.tool.gz"
+    entry: "bloodychef.tool.gz.main"
+}

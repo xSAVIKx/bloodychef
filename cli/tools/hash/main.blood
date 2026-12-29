@@ -1,0 +1,87 @@
+namespace bloodychef.tool.hash
+
+fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    let alg = "sha256"
+    let in_path: Option<str> = .None
+    let out_path: Option<str> = .None
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if (a == "--alg" || a == "-a") && i + 1 < args.len() {
+            alg = std.text.ascii_lower_str(args[i + 1])
+            i += 2
+            continue
+        }
+        if (a == "-i" || a == "--input") && i + 1 < args.len() {
+            in_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if (a == "-o" || a == "--output") && i + 1 < args.len() {
+            out_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if a == "-h" || a == "--help" {
+            std.sys.Stdio.eprintln("usage: bchef-hash [--alg md5|sha1|sha256|sha512|blake2b|blake3] [-i FILE] [-o FILE]")
+            return 0
+        }
+        i += 1
+    }
+    let data: Vec<u8> = match in_path {
+        .Some(p) => std.sys.Fs.read(p) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => {
+            let b = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            std.bytes.Bytes.into_vec(move b)
+        }
+    }
+    let hex: str = match alg {
+        "md5" => std.enc.hex_str(std.crypto.md5(data)),
+        "sha1" => {
+            if data.len() >= (1u64 << 61) {
+                std.sys.Stdio.eprintln("bchef-hash: input too large for SHA-1")
+                return 1
+            }
+            std.enc.hex_str(std.crypto.sha1(data))
+        }
+        "sha256" => std.enc.hex_str(std.crypto.sha256(data)),
+        "sha512" => std.enc.hex_str(std.crypto.sha512(data)),
+        "blake2b" => std.enc.hex_str(std.crypto.blake2b_512(data)),
+        "blake3" => std.enc.hex_str(std.hash.blake3(data)),
+        _ => {
+            std.sys.Stdio.eprintln("bchef-hash: unknown algorithm '$alg'")
+            return 1
+        }
+    }
+    let out = std.bytes.of_str(hex)
+    match out_path {
+        .Some(p) => std.sys.Fs.write(p, out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => std.sys.Stdio.write_out(out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-hash: ${std.text.show(e)}")
+                return 1
+            }
+        },
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run() }
+}

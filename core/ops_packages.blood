@@ -1,0 +1,217 @@
+namespace bloodychef.core
+
+pub fn run_regex_match(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let pattern = arg_str(args, "pattern", "")
+    let join_sep = unescape_delim(arg_str(args, "join", "\\n"))
+    if pattern.is_empty() {
+        fail OpError { message: "regex pattern must not be empty" }
+    }
+    let m = regex.Matcher.compile(pattern, regex.CompileOptions {}) catch {
+        e => fail OpError { message: "invalid regex: ${std.text.show(e)}" }
+    }
+    let spans = regex.find_all_bytes(m, input)
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < spans.len() {
+        if i > 0 {
+            out.push_str(join_sep)
+        }
+        let sp = spans[i]
+        out.push_bytes(input[sp.lo..sp.hi])
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_regex_replace(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let pattern = arg_str(args, "pattern", "")
+    let repl = unescape_delim(arg_str(args, "replacement", ""))
+    if pattern.is_empty() {
+        fail OpError { message: "regex pattern must not be empty" }
+    }
+    let m = regex.Matcher.compile(pattern, regex.CompileOptions {}) catch {
+        e => fail OpError { message: "invalid regex: ${std.text.show(e)}" }
+    }
+    let spans = regex.find_all_bytes(m, input)
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let cursor: u64 = 0
+    let i: u64 = 0
+    while i < spans.len() {
+        let sp = spans[i]
+        if sp.lo > cursor {
+            out.push_bytes(input[cursor..sp.lo])
+        }
+        out.push_str(repl)
+        cursor = sp.hi
+        i += 1
+    }
+    if cursor < input.len() {
+        out.push_bytes(input[cursor..input.len()])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_brotli_compress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let quality = arg_u64(args, "quality", 4, 0, 11)?.to_u8()
+    let opts = brotli.EncodeOptions { quality, window_log: 22 }
+    brotli.compress_with(input, opts) catch {
+        e => fail OpError { message: "brotli compress failed: ${std.text.show(e)}" }
+    }
+}
+
+pub fn run_brotli_decompress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    brotli.decompress(input, max_mb * 1024 * 1024) catch {
+        e => fail OpError { message: "brotli decompress failed: ${std.text.show(e)}" }
+    }
+}
+
+fn push_json_escaped(mut out: std.bytes.Bytes, bytes: [u8]) {
+    out.push_byte('"')
+    let i: u64 = 0
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b == '"' {
+            out.push_str("\\\"")
+        } else if b == '\\' {
+            out.push_str("\\\\")
+        } else if b == '\n' {
+            out.push_str("\\n")
+        } else if b == '\r' {
+            out.push_str("\\r")
+        } else if b == '\t' {
+            out.push_str("\\t")
+        } else if b < 0x20 {
+            out.push_str("\\u00")
+            out.push_hex(b.to_u64(), 2, std.enc.Case.Lower)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out.push_byte('"')
+}
+
+pub fn run_csv_to_json(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let delim_str = arg_str(args, "delimiter", ",")
+    let delim: u8 = if delim_str == "\\t" || delim_str == "tab" { '\t' } else if delim_str == ";" { ';' } else { ',' }
+    let has_header = arg_bool(args, "has_header", true)
+    let opts = csv.Options { delimiter: delim }
+    let rows: Vec<Vec<Vec<u8>>> = []
+    let pos: u64 = 0
+    let line: u64 = 1
+    let max_iters = input.len() + 2
+    let iter: u64 = 0
+    while iter < max_iters {
+        let rec = csv.OwnedRecord.new()
+        let next_row = csv.parse_record(input, pos, opts, line, mut rec) catch {
+            e => fail OpError { message: "CSV parse failed: ${std.text.show(e)}" }
+        }
+        let .Some(row) = next_row else { break }
+        let fields: Vec<Vec<u8>> = []
+        let fi: u64 = 0
+        while fi < rec.len() {
+            fields.push(rec.field(fi).to_vec())
+            fi += 1
+        }
+        rows.push(fields)
+        if row.next <= pos {
+            break
+        }
+        pos = row.next
+        line = row.line + 1
+        iter += 1
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    if has_header && !rows.is_empty() {
+        let headers = rows[0]
+        let ri: u64 = 1
+        while ri < rows.len() {
+            if ri > 1 {
+                out.push_byte(',')
+            }
+            out.push_byte('{')
+            let row = rows[ri]
+            let ci: u64 = 0
+            while ci < headers.len() {
+                if ci > 0 {
+                    out.push_byte(',')
+                }
+                push_json_escaped(mut out, headers[ci])
+                out.push_byte(':')
+                if ci < row.len() {
+                    push_json_escaped(mut out, row[ci])
+                } else {
+                    out.push_str("\"\"")
+                }
+                ci += 1
+            }
+            out.push_byte('}')
+            ri += 1
+        }
+    } else {
+        let ri: u64 = 0
+        while ri < rows.len() {
+            if ri > 0 {
+                out.push_byte(',')
+            }
+            out.push_byte('[')
+            let row = rows[ri]
+            let ci: u64 = 0
+            while ci < row.len() {
+                if ci > 0 {
+                    out.push_byte(',')
+                }
+                push_json_escaped(mut out, row[ci])
+                ci += 1
+            }
+            out.push_byte(']')
+            ri += 1
+        }
+    }
+    out.push_byte(']')
+    let pretty = std.bytes.Bytes.with_capacity(out.len() * 2)
+    std.json.format_pretty_into(out.view_of(), std.json.PrettyOptions { indent: 2 }, mut pretty) catch {
+        std.json.Bad { .. } => return std.bytes.Bytes.into_vec(move out)
+    }
+    std.bytes.Bytes.into_vec(move pretty)
+}
+
+pub fn run_md_to_html(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "Markdown input is not valid UTF-8" }
+    }
+    std.bytes.of_str(md.to_html_with(text, md.Options.gfm()))
+}
+
+pub fn run_binfmt_info(input: [u8]) -> Vec<u8> {
+    if binfmt.parse_elf64(input) is .Some(elf) {
+        let entry_hex = std.text.from_utf8(encode_u64_hex(elf.ehdr.e_entry, 16, std.enc.Case.Lower)) catch {
+            std.Malformed { .. } => "0000000000000000"
+        }
+        let s = "Format: ELF64\nType: ${elf.ehdr.e_type}\nMachine: ${elf.ehdr.e_machine}\nEntry: 0x$entry_hex\nProgram headers: ${elf.phdrs.len()}\nSection headers: ${elf.shdrs.len()}"
+        return std.bytes.of_str(s)
+    }
+    if binfmt.parse_macho64(input) is .Some(mach) {
+        let s = "Format: Mach-O 64\nCPU type: ${mach.header.cputype}\nFile type: ${mach.header.filetype}\nSegments: ${mach.segments.len()}\nSections: ${mach.sections.len()}\nDylibs: ${mach.dylibs.len()}"
+        return std.bytes.of_str(s)
+    }
+    if binfmt.parse_pe(input) is .Some(pe) {
+        let kind = if pe.header.pe32_plus { "PE32+ (64-bit)" } else { "PE32 (32-bit)" }
+        let s = "Format: $kind\nMachine: ${pe.header.machine}\nSections: ${pe.sections.len()}\nSubsystem: ${pe.header.subsystem}"
+        return std.bytes.of_str(s)
+    }
+    if binfmt.parse_ar(input) is .Some(_ar) {
+        return std.bytes.of_str("Format: Unix archive (.a)")
+    }
+    let found = binfmt.find_ascii_strings(input, 6)
+    let limit = if found.len() < 12 { found.len() } else { 12 }
+    let s = "Unknown binary header (${input.len()} bytes).\nASCII strings (>=6 chars): ${found.len()}"
+    let i: u64 = 0
+    while i < limit {
+        s.push("\n  [${found[i].offset}] ${found[i].text}")
+        i += 1
+    }
+    std.bytes.of_str(s)
+}

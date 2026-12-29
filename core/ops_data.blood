@@ -1,0 +1,431 @@
+namespace bloodychef.core
+
+fn validate_json_input(input: [u8]) fails { OpError } {
+    let c = std.json.Cursor.new(input)
+    c.skip_value() catch {
+        b => fail OpError { message: "invalid JSON: ${b.format_in(input)}" }
+    }
+    if !c.at_end() {
+        fail OpError { message: "unexpected trailing data after JSON value at byte ${c.offset()}" }
+    }
+}
+
+pub fn run_json_pretty(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let indent = arg_u64(args, "indent", 2, 0, 16)?
+    let out = std.bytes.Bytes.with_capacity(input.len() + input.len() / 2)
+    let opts = std.json.PrettyOptions { indent }
+    std.json.format_pretty_into(input, opts, mut out) catch {
+        b => fail OpError { message: "invalid JSON: ${b.format_in(input)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_json_minify(input: [u8]) -> Vec<u8> fails { OpError } {
+    validate_json_input(input)?
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let in_str = false
+    let escaped = false
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if in_str {
+            out.push_byte(ch)
+            if escaped {
+                escaped = false
+            } else if ch == '\\' {
+                escaped = true
+            } else if ch == '"' {
+                in_str = false
+            }
+        } else if ch == '"' {
+            in_str = true
+            out.push_byte(ch)
+        } else if !is_ascii_ws(ch) {
+            out.push_byte(ch)
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_jwt_decode(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(trim_slice(input)) catch {
+        std.Malformed { .. } => fail OpError { message: "JWT input is not valid UTF-8" }
+    }
+    let parts = text.split(".")
+    if parts.len() != 3 {
+        fail OpError { message: "JWT must have 3 dot-separated parts (got ${parts.len()})" }
+    }
+    let h_bytes = std.enc.base64_decode_vec_with(
+        std.bytes.of_str(parts[0]),
+        std.enc.Base64.UrlNoPad,
+        std.enc.Base64Mode.Lenient,
+    ) catch {
+        std.Malformed { .. } => fail OpError { message: "invalid Base64url in JWT header" }
+    }
+    let p_bytes = std.enc.base64_decode_vec_with(
+        std.bytes.of_str(parts[1]),
+        std.enc.Base64.UrlNoPad,
+        std.enc.Base64Mode.Lenient,
+    ) catch {
+        std.Malformed { .. } => fail OpError { message: "invalid Base64url in JWT payload" }
+    }
+    let s_bytes = std.enc.base64_decode_vec_with(
+        std.bytes.of_str(parts[2]),
+        std.enc.Base64.UrlNoPad,
+        std.enc.Base64Mode.Lenient,
+    ) catch {
+        std.Malformed { .. } => []
+    }
+    let h_str = std.text.from_utf8(h_bytes) catch {
+        std.Malformed { .. } => fail OpError { message: "JWT header is not valid UTF-8" }
+    }
+    let p_str = std.text.from_utf8(p_bytes) catch {
+        std.Malformed { .. } => fail OpError { message: "JWT payload is not valid UTF-8" }
+    }
+    let sig_hex = std.enc.hex_str(s_bytes)
+    let raw_obj = "{\"header\":$h_str,\"payload\":$p_str,\"signature_hex\":\"$sig_hex\"}"
+    let out = std.bytes.Bytes.with_capacity(raw_obj.len() * 2)
+    let opts = std.json.PrettyOptions { indent: 2 }
+    std.json.format_pretty_into(std.bytes.of_str(raw_obj), opts, mut out) catch {
+        std.json.Bad { .. } => {
+            return std.bytes.of_str("Header:\n$h_str\n\nPayload:\n$p_str\n\nSignature (hex):\n$sig_hex")
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+@derive(std.Json, Eq, Show)
+struct UrlParamKV {
+    key: str
+    value: str
+}
+
+@derive(std.Json, Eq, Show)
+struct ParsedUrlOut {
+    scheme: str
+    userinfo: str
+    host: str
+    port: Option<u16>
+    origin: str
+    path: str
+    query: Option<str>
+    query_params: Vec<UrlParamKV>
+    fragment: Option<str>
+}
+
+pub fn run_url_parse(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(trim_slice(input)) catch {
+        std.Malformed { .. } => fail OpError { message: "URL input is not valid UTF-8" }
+    }
+    let u = std.url.parse(text) catch {
+        std.Malformed { .. } => fail OpError { message: "invalid URL '$text'" }
+    }
+    let params: Vec<UrlParamKV> = []
+    if u.query is .Some(q) {
+        let at: u64 = 0
+        while at < q.len() {
+            let p_res: Result<std.url.Param, std.Malformed> = try {
+                let p = std.url.next_param(q, mut at) catch {
+                    NotFound { .. } => break,
+                    std.Malformed { .. } => fail std.Malformed { at },
+                }
+                .Ok(p)
+            } catch {
+                m => .Err(m)
+            }
+            match move p_res {
+                .Ok(p) => params.push(UrlParamKV { key: p.key, value: p.value }),
+                .Err(_) => break,
+            }
+        }
+    }
+    let rec = ParsedUrlOut {
+        scheme: u.scheme.clone(),
+        userinfo: u.userinfo.clone(),
+        host: u.host.clone(),
+        port: u.port,
+        origin: u.origin(),
+        path: u.path.clone(),
+        query: u.query.clone(),
+        query_params: params,
+        fragment: u.fragment.clone(),
+    }
+    let pretty = std.json.encode_pretty_with(rec, std.json.PrettyOptions { indent: 2 })
+    std.bytes.of_str(pretty)
+}
+
+pub fn run_from_unix_timestamp(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let unit = std.text.ascii_lower_str(arg_str(args, "unit", "s").trim())
+    let text = std.text.from_utf8_slice(trim_slice(input)) catch {
+        std.Malformed { .. } => fail OpError { message: "timestamp input is not valid UTF-8" }
+    }
+    let raw = std.num.parse_i64(text) catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail OpError { message: "invalid integer timestamp '$text'" }
+    }
+    let ns: i64 = match unit {
+        "s" | "sec" => raw * 1_000_000_000,
+        "ms" => raw * 1_000_000,
+        "us" => raw * 1_000,
+        "ns" => raw,
+        _ => fail OpError { message: "unknown unit '$unit' (expected s, ms, us, ns)" },
+    }
+    let dt = std.time.utc(std.time.Timestamp { ns })
+    let out = std.time.format_date(dt.date)
+    out.push("T")
+    out.push(std.time.format_time(dt.time))
+    out.push("Z")
+    std.bytes.of_str(out)
+}
+
+pub fn run_to_unix_timestamp(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let unit = std.text.ascii_lower_str(arg_str(args, "unit", "s").trim())
+    let text = std.text.from_utf8_slice(trim_slice(input)) catch {
+        std.Malformed { .. } => fail OpError { message: "date input is not valid UTF-8" }
+    }
+    let ts = std.time.parse_rfc3339(text) catch {
+        std.Malformed { .. } => fail OpError { message: "invalid RFC3339 timestamp '$text' (e.g. 2026-12-29T19:00:00Z)" }
+    }
+    let val: i64 = match unit {
+        "s" | "sec" => ts.ns / 1_000_000_000,
+        "ms" => ts.ns / 1_000_000,
+        "us" => ts.ns / 1_000,
+        "ns" => ts.ns,
+        _ => fail OpError { message: "unknown unit '$unit' (expected s, ms, us, ns)" },
+    }
+    let out = ""
+    std.text.push_i64(mut out, val)
+    std.bytes.of_str(out)
+}
+
+fn digit_val_36(ch: u8) -> Option<u64> {
+    if ch >= '0' && ch <= '9' {
+        return .Some((ch - '0').to_u64())
+    }
+    if ch >= 'a' && ch <= 'z' {
+        return .Some(10 + (ch - 'a').to_u64())
+    }
+    if ch >= 'A' && ch <= 'Z' {
+        return .Some(10 + (ch - 'A').to_u64())
+    }
+    .None
+}
+
+fn digit_char_36(v: u64) -> u8 {
+    let zero: u8 = '0'
+    let a_ch: u8 = 'a'
+    if v < 10 {
+        (zero.to_u64() + v).to_u8()
+    } else {
+        (a_ch.to_u64() + (v - 10)).to_u8()
+    }
+}
+
+pub fn run_convert_base(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let from_base = arg_u64(args, "from_base", 10, 2, 36)?
+    let to_base = arg_u64(args, "to_base", 16, 2, 36)?
+    let trimmed = trim_slice(input)
+    if trimmed.is_empty() {
+        return []
+    }
+    let neg = false
+    let start: u64 = 0
+    if trimmed[0] == '-' {
+        neg = true
+        start = 1
+    }
+    if start < trimmed.len() && trimmed[start] == '0' && start + 1 < trimmed.len() {
+        let p = trimmed[start + 1]
+        if from_base == 16 && (p == 'x' || p == 'X') {
+            start += 2
+        } else if from_base == 2 && (p == 'b' || p == 'B') {
+            start += 2
+        } else if from_base == 8 && (p == 'o' || p == 'O') {
+            start += 2
+        }
+    }
+    let val: u64 = 0
+    let digits: u64 = 0
+    let i = start
+    while i < trimmed.len() {
+        let ch = trimmed[i]
+        if ch == '_' || ch == ' ' {
+            i += 1
+            continue
+        }
+        let .Some(d) = digit_val_36(ch) else {
+            fail OpError { message: "invalid digit at offset $i" }
+        }
+        if d >= from_base {
+            fail OpError { message: "digit out of range for base $from_base at offset $i" }
+        }
+        let max_before = (std.u64.MAX - d) / from_base
+        if val > max_before {
+            fail OpError { message: "integer overflows 64-bit unsigned value" }
+        }
+        val = val * from_base + d
+        digits += 1
+        i += 1
+    }
+    if digits == 0 {
+        fail OpError { message: "no digits found" }
+    }
+    if val == 0 {
+        return std.bytes.of_str("0")
+    }
+    let rev: Vec<u8> = []
+    let cur = val
+    while cur > 0 {
+        rev.push(digit_char_36(cur % to_base))
+        cur = cur / to_base
+    }
+    let out = std.bytes.Bytes.with_capacity(rev.len() + 1)
+    if neg {
+        out.push_byte('-')
+    }
+    let k = rev.len()
+    while k > 0 {
+        k -= 1
+        out.push_byte(rev[k])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_swap_endianness(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let word = arg_u64(args, "word_size", 4, 2, 8)?
+    if word != 2 && word != 4 && word != 8 {
+        fail OpError { message: "word_size must be 2, 4, or 8 bytes (got $word)" }
+    }
+    let out = input.to_vec()
+    let i: u64 = 0
+    while i + word <= out.len() {
+        let lo = i
+        let hi = i + word - 1
+        while lo < hi {
+            let tmp = out[lo]
+            out[lo] = out[hi]
+            out[hi] = tmp
+            lo += 1
+            hi -= 1
+        }
+        i += word
+    }
+    out
+}
+
+fn push_csv_field(mut out: std.bytes.Bytes, raw: str, delim: u8) {
+    let bs = std.bytes.of_str(raw)
+    let needs_q = false
+    let i: u64 = 0
+    while i < bs.len() {
+        let b = bs[i]
+        if b == delim || b == '"' || b == '\n' || b == '\r' {
+            needs_q = true
+            break
+        }
+        i += 1
+    }
+    if !needs_q {
+        out.push_bytes(bs)
+        return
+    }
+    out.push_byte('"')
+    let j: u64 = 0
+    while j < bs.len() {
+        if bs[j] == '"' {
+            out.push_str("\"\"")
+        } else {
+            out.push_byte(bs[j])
+        }
+        j += 1
+    }
+    out.push_byte('"')
+}
+
+fn json_cell_str(cur: std.json.Cursor) -> str {
+    let k = cur.kind() catch {
+        std.json.Bad { .. } => return ""
+    }
+    match k {
+        std.json.Kind.Null => "",
+        std.json.Kind.Str => cur.as_str() catch { std.json.Bad { .. } => "<bad_str>" },
+        std.json.Kind.Bool => if (cur.as_bool() catch { std.json.Bad { .. } => false }) { "true" } else { "false" },
+        _ => {
+            let raw = cur.raw() catch { std.json.Bad { .. } => [] }
+            let opt: Option<str> = try {
+                .Some(std.text.from_utf8_slice(raw)?)
+            } catch {
+                std.Malformed { .. } => .None
+            }
+            opt ?? "<binary>"
+        }
+    }
+}
+
+pub fn run_json_to_csv(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let dstr = arg_str(args, "delimiter", ",")
+    let delim: u8 = if dstr == "\\t" || dstr == "tab" { '\t' } else if dstr == ";" { ';' } else { ',' }
+    let cur = std.json.Cursor.new(input)
+    let root_kind = cur.kind() catch {
+        b => fail OpError { message: "invalid JSON: ${b.format_in(input)}" }
+    }
+    if root_kind != std.json.Kind.Array {
+        fail OpError { message: "json_to_csv expects a JSON array of objects" }
+    }
+    let headers: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let rows: Vec<Map<str, str>> = []
+    let elem_cur = cur
+    while true {
+        let next_opt = elem_cur.next_elem() catch {
+            b => fail OpError { message: "invalid JSON array: ${b.format_in(input)}" }
+        }
+        let .Some(item) = next_opt else { break }
+        let ik = item.kind() catch {
+            b => fail OpError { message: "invalid JSON element: ${b.format_in(input)}" }
+        }
+        if ik != std.json.Kind.Object {
+            fail OpError { message: "json_to_csv expects each array element to be a JSON object" }
+        }
+        let row_map: Map<str, str> = Map.new()
+        let obj = item
+        while true {
+            let f_opt = obj.next_field() catch {
+                b => fail OpError { message: "invalid JSON object: ${b.format_in(input)}" }
+            }
+            let .Some(f) = f_opt else { break }
+            let key = f.key_str() catch {
+                b => fail OpError { message: "invalid JSON key: ${b.format_in(input)}" }
+            }
+            if seen.insert(key.clone()) {
+                headers.push(key.clone())
+            }
+            row_map.insert(key, json_cell_str(f.value))
+        }
+        rows.push(row_map)
+    }
+    let out = std.bytes.Bytes.new()
+    let hi: u64 = 0
+    while hi < headers.len() {
+        if hi > 0 {
+            out.push_byte(delim)
+        }
+        push_csv_field(mut out, headers[hi], delim)
+        hi += 1
+    }
+    let ri: u64 = 0
+    while ri < rows.len() {
+        out.push_byte('\n')
+        let ci: u64 = 0
+        while ci < headers.len() {
+            if ci > 0 {
+                out.push_byte(delim)
+            }
+            let cell = rows[ri].lookup(headers[ci]) ?? ""
+            push_csv_field(mut out, cell, delim)
+            ci += 1
+        }
+        ri += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}

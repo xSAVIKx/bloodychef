@@ -1,0 +1,85 @@
+namespace bloodychef.wasm
+
+struct BufBox {
+    bytes: Vec<u8>
+}
+
+fn store_vec(move v: Vec<u8>) -> u64 {
+    match std.hot.try_box_new(BufBox { bytes: move v }) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+
+@export("chef_catalog")
+pub fn chef_catalog() -> u64 {
+    store_vec(std.bytes.of_str(bloodychef.core.catalog_json()))
+}
+
+@export("chef_bake")
+pub fn chef_bake(recipe_json: [u8], input: [u8]) -> u64 {
+    store_vec(bloodychef.core.bake_from_json(recipe_json, input))
+}
+
+@export("chef_magic")
+pub fn chef_magic(input: [u8]) -> u64 {
+    store_vec(std.bytes.of_str(bloodychef.core.detect_magic_json(input)))
+}
+
+@export("chef_buf_len")
+pub fn chef_buf_len(handle: u64) -> u64 {
+    if handle == 0 {
+        return 0
+    }
+    std.hot.try_with_box<BufBox, u64>(handle) { b => b.bytes.len() } ?? 0
+}
+
+@export("chef_buf_copy")
+pub fn chef_buf_copy(handle: u64, offset: u64, mut dst: [u8]) -> u64 {
+    if handle == 0 || dst.is_empty() {
+        return 0
+    }
+    let copied: u64 = 0
+    let _ = std.hot.try_with_box<BufBox, u64>(handle) { b =>
+        let src_len = b.bytes.len()
+        if offset >= src_len {
+            return 0
+        }
+        let avail = src_len - offset
+        let n = if dst.len() < avail { dst.len() } else { avail }
+        let i: u64 = 0
+        while i < n {
+            dst[i] = b.bytes[offset + i]
+            i += 1
+        }
+        copied = n
+        n
+    }
+    copied
+}
+
+@export("chef_buf_free")
+pub fn chef_buf_free(handle: u64) -> u32 {
+    if handle == 0 {
+        return 0
+    }
+    if std.hot.try_box_drop<BufBox>(handle) { 1 } else { 0 }
+}
+
+// Keep-alive anchor so `--emit cdylib` retains every exported `chef_*` function.
+@export("chef_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x4243_4846 {
+        let one: [u8; 1] = [0u8]
+        let h1 = chef_catalog()
+        let _ = chef_buf_len(h1)
+        let out: [u8; 1] = [0u8]
+        let _ = chef_buf_copy(h1, 0, mut out)
+        let _ = chef_buf_free(h1)
+        let h2 = chef_bake(one, one)
+        let _ = chef_buf_free(h2)
+        let h3 = chef_magic(one)
+        let _ = chef_buf_free(h3)
+    }
+    0x4243_4846
+}

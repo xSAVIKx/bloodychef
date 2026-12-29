@@ -1,0 +1,109 @@
+namespace bloodychef.core
+
+test "json_to_csv round trip with csv_to_json" {
+    let input = std.bytes.of_str(r#"[{"name":"Ada","score":"100","note":"hi, \"world\""},{"name":"Bob","score":"42","note":"ok"}]"#)
+    let csv_out = run_op("json_to_csv", [], input)?
+    let csv_str = std.text.from_utf8(csv_out)?
+    assert csv_str.starts_with("name,score,note\n")
+    assert csv_str.contains("\"hi, \"\"world\"\"\"")
+    let json_back = std.text.from_utf8(run_op("csv_to_json", [], csv_out)?)?
+    assert json_back.contains("\"Ada\"") && json_back.contains("\"Bob\"")
+}
+
+test "ed25519 and x25519 unaudited crypto ops" {
+    let seed = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+    let pubk = std.text.from_utf8(run_op("ed25519_public", [ArgKV { key: "seed_hex", value: seed.clone() }], [])?)?
+    assert pubk.len() == 64
+    let msg = std.bytes.of_str("BloodyChef message")
+    let sig = std.text.from_utf8(run_op("ed25519_sign", [ArgKV { key: "seed_hex", value: seed }], msg)?)?
+    assert sig.len() == 128
+    assert std.text.from_utf8(run_op("ed25519_verify", [ArgKV { key: "pubkey_hex", value: pubk.clone() }, ArgKV { key: "sig_hex", value: sig }], msg)?)? == "valid"
+    assert std.text.from_utf8(run_op("ed25519_verify", [ArgKV { key: "pubkey_hex", value: pubk }, ArgKV { key: "sig_hex", value: "00".repeat(64) }], msg)?)? == "invalid"
+
+    let s1 = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"
+    let s2 = "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+    let p1 = std.text.from_utf8(run_op("x25519_public", [ArgKV { key: "secret_hex", value: s1.clone() }], [])?)?
+    let p2 = std.text.from_utf8(run_op("x25519_public", [ArgKV { key: "secret_hex", value: s2.clone() }], [])?)?
+    let sh1 = run_op("x25519_shared", [ArgKV { key: "secret_hex", value: s1 }, ArgKV { key: "peer_hex", value: p2 }], [])?
+    let sh2 = run_op("x25519_shared", [ArgKV { key: "secret_hex", value: s2 }, ArgKV { key: "peer_hex", value: p1 }], [])?
+    assert sh1 == sh2 && sh1.len() == 64
+}
+
+test "flow register label and conditional jump" {
+    // Register captures "world" into R0, find_replace references $R0
+    let reg_recipe = Recipe {
+        steps: [
+            RecipeStep { op: "register", enabled: true, breakpoint: false, args: [ArgKV { key: "name", value: "R0" }] },
+            RecipeStep { op: "find_replace", enabled: true, breakpoint: false, args: [ArgKV { key: "find", value: "hi" }, ArgKV { key: "replace", value: "R0=$$R0" }] },
+        ],
+        inspect_step: -1,
+    }
+    let out = bake(reg_recipe, std.bytes.of_str("hi"))
+    assert out.meta.ok
+    assert std.text.from_utf8(out.output)? == "R0=hi"
+
+    // Label + conditional_jump repeatedly strips "x" until gone
+    let loop_recipe = Recipe {
+        steps: [
+            RecipeStep { op: "label", enabled: true, breakpoint: false, args: [ArgKV { key: "name", value: "top" }] },
+            RecipeStep { op: "find_replace", enabled: true, breakpoint: false, args: [ArgKV { key: "find", value: "xx" }, ArgKV { key: "replace", value: "x" }] },
+            RecipeStep { op: "conditional_jump", enabled: true, breakpoint: false, args: [ArgKV { key: "label", value: "top" }, ArgKV { key: "contains", value: "xx" }, ArgKV { key: "max_jumps", value: "10" }] },
+        ],
+        inspect_step: -1,
+    }
+    let looped = bake(loop_recipe, std.bytes.of_str("xxxxxx"))
+    assert looped.meta.ok
+    assert std.text.from_utf8(looped.output)? == "x"
+}
+
+test "extended package ops toml yaml cbor msgpack lz4 snappy xz zip tar mermaid color image" {
+    // TOML & YAML
+    let tj = std.text.from_utf8(run_op("toml_to_json", [], std.bytes.of_str("name = \"BloodyChef\"\ncount = 42\n"))?)?
+    assert tj.contains("\"BloodyChef\"") && tj.contains("42")
+    let yj = std.text.from_utf8(run_op("yaml_to_json", [], std.bytes.of_str("name: BloodyChef\nitems:\n  - a\n  - b\n"))?)?
+    assert yj.contains("\"BloodyChef\"") && yj.contains("\"a\"")
+
+    // CBOR & MessagePack
+    let cbor_bytes = cbor.encode(cbor.Value.Map { entries: [cbor.MapEntry { key: cbor.Value.Text { v: "ok" }, value: cbor.Value.Bool { v: true } }] })?
+    let cj = std.text.from_utf8(run_op("cbor_to_json", [], cbor_bytes)?)?
+    assert cj.contains("\"ok\": true")
+    let mp_bytes = msgpack.encode_value(msgpack.Value.Map([msgpack.Entry { key: msgpack.Value.Str("n"), value: msgpack.Value.Int(7) }]))?
+    let mj = std.text.from_utf8(run_op("msgpack_to_json", [], mp_bytes)?)?
+    assert mj.contains("\"n\": 7")
+
+    // LZ4, Snappy, XZ
+    let raw = std.bytes.of_str("BloodyChef archive & compression test! BloodyChef archive & compression test!")
+    let lz4_b = run_op("lz4_compress", [], raw)?
+    assert run_op("lz4_decompress", [], lz4_b)? == raw
+    let sn_b = run_op("snappy_compress", [], raw)?
+    assert run_op("snappy_decompress", [], sn_b)? == raw
+    let xz_b = run_op("xz_compress", [], raw)?
+    assert run_op("xz_decompress", [], xz_b)? == raw
+
+    // ZIP & TAR
+    let ar = zip.Archive.new()
+    ar.put("hello.txt", std.bytes.of_str("zip payload"), zip.Method.Deflated)?
+    let zbytes = ar.to_bytes()
+    assert std.text.from_utf8(run_op("zip_list", [], zbytes)?)?.contains("hello.txt")
+    assert std.text.from_utf8(run_op("zip_extract", [ArgKV { key: "name", value: "hello.txt" }], zbytes)?)? == "zip payload"
+
+    let tw = tar.Writer.new()
+    let tbuf: Vec<u8> = []
+    tw.write_entry(tar.Header.file("a.txt", 11), std.bytes.of_str("tar payload"), mut tbuf)?
+    tw.finish(mut tbuf)?
+    assert std.text.from_utf8(run_op("tar_list", [], tbuf)?)?.contains("a.txt")
+    assert std.text.from_utf8(run_op("tar_extract", [ArgKV { key: "name", value: "a.txt" }], tbuf)?)? == "tar payload"
+
+    // Mermaid -> SVG
+    let svg = std.text.from_utf8(run_op("mermaid_to_svg", [], std.bytes.of_str("graph TD\n  A[Start] --> B[End]\n"))?)?
+    assert svg.contains("<svg") && detect_mime_type(std.bytes.of_str(svg)) == "image/svg+xml"
+
+    // Color convert
+    let col = std.text.from_utf8(run_op("color_convert", [], std.bytes.of_str("#ff3366"))?)?
+    assert col.contains("#ff3366") && col.contains("rgb(255, 51, 102)")
+
+    // Image info on a valid 1x1 PNG (base64 decoded)
+    let png_bytes = run_op("from_base64", [], std.bytes.of_str("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))?
+    let img_info = std.text.from_utf8(run_op("image_info", [], png_bytes)?)?
+    assert img_info.contains("image/png") && img_info.contains("width: 1")
+}

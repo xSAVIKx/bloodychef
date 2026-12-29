@@ -1,0 +1,251 @@
+namespace bloodychef.cli
+
+fn print_help() needs { std.sys.Stdio } {
+    let text = """
+BloodyChef (bchef) — fast data transformation CLI
+
+USAGE:
+  bchef list [--category CAT]
+  bchef bake [--trace] "<pipeline>" [-i FILE] [-o FILE]
+  bchef magic [-i FILE]
+  bchef <op> [key=value ...] [-i FILE] [-o FILE]
+
+EXAMPLES:
+  echo -n "Hello, World!" | bchef to-base64
+  echo -n "Hello, World!" | bchef blake3
+  bchef bake --trace "from_base64 | gunzip | json_minify" -i payload.txt
+  bchef bake "fork | to_base64" -i lines.txt
+  bchef list --category Hashing
+  bchef magic -i mystery.bin
+
+CATEGORIES:
+  Encoding, Hashing, Compression, Data Format, Text & Bytes, Crypto (Unaudited), Flow
+"""
+    std.sys.Stdio.eprintln(text)
+}
+
+fn read_input(in_path: Option<str>) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    match in_path {
+        .Some(p) => std.sys.Fs.read(p)?,
+        .None => {
+            let b = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+            std.bytes.Bytes.into_vec(move b)
+        }
+    }
+}
+
+fn write_output(out_path: Option<str>, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    match out_path {
+        .Some(p) => std.sys.Fs.write(p, bytes.to_vec())?,
+        .None => std.sys.Stdio.write_out(bytes)?,
+    }
+}
+
+fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
+    let ops = bloodychef.core.catalog()
+    let out = std.bytes.Bytes.new()
+    let filter_low: Option<str> = match cat_filter {
+        .Some(c) => .Some(std.text.ascii_lower_str(c.trim())),
+        .None => .None,
+    }
+    let i: u64 = 0
+    while i < ops.len() {
+        let op = ops[i]
+        if filter_low is .Some(want) {
+            if !std.text.ascii_lower_str(op.category).contains(want) {
+                i += 1
+                continue
+            }
+        }
+        out.push_str("${op.id}  [${op.category}]  ${op.name}")
+        if !op.aliases.is_empty() {
+            out.push_str("  (aliases: ${std.text.join(op.aliases, ", ")})")
+        }
+        out.push_byte('\n')
+        i += 1
+    }
+    std.sys.Stdio.write_out(out.view_of()) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: write failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    0
+}
+
+fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.is_empty() {
+        print_help()
+        return 1
+    }
+    let cmd = args[0]
+    if cmd == "-h" || cmd == "--help" || cmd == "help" {
+        print_help()
+        return 0
+    }
+    if cmd == "list" || cmd == "ops" {
+        let cat: Option<str> = .None
+        let k: u64 = 1
+        while k < args.len() {
+            if (args[k] == "--category" || args[k] == "-c") && k + 1 < args.len() {
+                cat = .Some(args[k + 1].clone())
+                k += 2
+                continue
+            }
+            k += 1
+        }
+        return run_list(cat)
+    }
+
+    let in_path: Option<str> = .None
+    let out_path: Option<str> = .None
+    let show_trace = false
+    let rest: Vec<str> = []
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i]
+        if a == "--trace" {
+            show_trace = true
+            i += 1
+            continue
+        }
+        if a == "-i" || a == "--input" {
+            if i + 1 >= args.len() {
+                std.sys.Stdio.eprintln("bchef: missing file path after $a")
+                return 1
+            }
+            in_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if a == "-o" || a == "--output" {
+            if i + 1 >= args.len() {
+                std.sys.Stdio.eprintln("bchef: missing file path after $a")
+                return 1
+            }
+            out_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        rest.push(a.clone())
+        i += 1
+    }
+
+    if cmd == "magic" {
+        let input = read_input(in_path) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return 1
+            }
+        }
+        let suggs = bloodychef.core.detect_magic(input)
+        let out = std.bytes.Bytes.new()
+        if suggs.is_empty() {
+            out.push_str("No strong format detected.\n")
+        } else {
+            let k: u64 = 0
+            while k < suggs.len() {
+                let s = suggs[k]
+                out.push_str("${s.confidence}%  ${s.op}  (${s.label}) — ${s.reason}\n")
+                if !s.preview.is_empty() {
+                    out.push_str("      preview: ${s.preview}\n")
+                }
+                k += 1
+            }
+        }
+        write_output(out_path, out.view_of()) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return 1
+            }
+        }
+        return 0
+    }
+
+    if cmd == "bake" {
+        if rest.is_empty() {
+            std.sys.Stdio.eprintln("bchef: bake requires a pipeline string, e.g. bchef bake \"from_base64 | gunzip\"")
+            return 1
+        }
+        let recipe = bloodychef.core.parse_pipeline(rest[0]) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: ${e.message}")
+                return 1
+            }
+        }
+        let input = read_input(in_path) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return 1
+            }
+        }
+        let outcome = bloodychef.core.bake(recipe, input)
+        if show_trace {
+            let ti: u64 = 0
+            while ti < outcome.meta.steps.len() {
+                let st = outcome.meta.steps[ti]
+                std.sys.Stdio.eprintln("[step ${ti + 1}] ${st.op}  ${st.duration_us} us  ${st.output_len} B")
+                ti += 1
+            }
+            std.sys.Stdio.eprintln("[total] ${outcome.meta.total_duration_us} us  mime=${outcome.meta.detected_mime}")
+        }
+        if !outcome.meta.ok {
+            std.sys.Stdio.eprintln("bchef: step ${outcome.meta.error_step} failed: ${outcome.meta.error}")
+            return 1
+        }
+        write_output(out_path, outcome.output) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return 1
+            }
+        }
+        return 0
+    }
+
+    // Single-operation subcommand
+    let .Some(op_id) = bloodychef.core.resolve_op_id(cmd) else {
+        std.sys.Stdio.eprintln("bchef: unknown command or operation '$cmd' (run 'bchef list' or 'bchef --help')")
+        return 1
+    }
+    let op_args: Vec<bloodychef.core.ArgKV> = []
+    let k: u64 = 0
+    while k < rest.len() {
+        let tok = rest[k]
+        let eq_pos = tok.find("=") catch {
+            NotFound { .. } => {
+                std.sys.Stdio.eprintln("bchef: expected key=value argument, got '$tok'")
+                return 1
+            }
+        }
+        let key = tok[0..eq_pos].clone()
+        let value = tok[(eq_pos + 1)..tok.len()].clone()
+        op_args.push(bloodychef.core.ArgKV { key, value })
+        k += 1
+    }
+    let input = read_input(in_path) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    let out = bloodychef.core.run_op(op_id, op_args, input) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: ${e.message}")
+            return 1
+        }
+    }
+    write_output(out_path, out) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run_cli()
+    }
+}

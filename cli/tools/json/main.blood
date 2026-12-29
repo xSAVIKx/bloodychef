@@ -1,0 +1,121 @@
+namespace bloodychef.tool.json
+
+fn is_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    let pretty = false
+    let indent: u64 = 2
+    let in_path: Option<str> = .None
+    let out_path: Option<str> = .None
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if a == "--pretty" || a == "-p" {
+            pretty = true
+            i += 1
+            continue
+        }
+        if a == "--indent" && i + 1 < args.len() {
+            indent = std.num.parse_u64(args[i + 1]) catch {
+                std.Malformed { .. } | std.Overflow { .. } => 2
+            }
+            pretty = true
+            i += 2
+            continue
+        }
+        if (a == "-i" || a == "--input") && i + 1 < args.len() {
+            in_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if (a == "-o" || a == "--output") && i + 1 < args.len() {
+            out_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if a == "-h" || a == "--help" {
+            std.sys.Stdio.eprintln("usage: bchef-json [--pretty] [--indent N] [-i FILE] [-o FILE]")
+            return 0
+        }
+        i += 1
+    }
+    let data: Vec<u8> = match in_path {
+        .Some(p) => std.sys.Fs.read(p) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-json: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => {
+            let b = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-json: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            std.bytes.Bytes.into_vec(move b)
+        }
+    }
+    let out: Vec<u8> = if pretty {
+        let b = std.bytes.Bytes.with_capacity(data.len() + data.len() / 2)
+        std.json.format_pretty_into(data, std.json.PrettyOptions { indent }, mut b) catch {
+            err => {
+                std.sys.Stdio.eprintln("bchef-json: ${err.format_in(data)}")
+                return 1
+            }
+        }
+        std.bytes.Bytes.into_vec(move b)
+    } else {
+        let c = std.json.Cursor.new(data)
+        c.skip_value() catch {
+            err => {
+                std.sys.Stdio.eprintln("bchef-json: ${err.format_in(data)}")
+                return 1
+            }
+        }
+        if !c.at_end() {
+            std.sys.Stdio.eprintln("bchef-json: trailing data at byte ${c.offset()}")
+            return 1
+        }
+        let b = std.bytes.Bytes.with_capacity(data.len())
+        let in_str = false
+        let esc = false
+        let k: u64 = 0
+        while k < data.len() {
+            let ch = data[k]
+            if in_str {
+                b.push_byte(ch)
+                if esc { esc = false } else if ch == '\\' { esc = true } else if ch == '"' { in_str = false }
+            } else if ch == '"' {
+                in_str = true
+                b.push_byte(ch)
+            } else if !is_ws(ch) {
+                b.push_byte(ch)
+            }
+            k += 1
+        }
+        std.bytes.Bytes.into_vec(move b)
+    }
+    match out_path {
+        .Some(p) => std.sys.Fs.write(p, out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-json: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => std.sys.Stdio.write_out(out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-json: ${std.text.show(e)}")
+                return 1
+            }
+        },
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run() }
+}

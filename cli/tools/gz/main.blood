@@ -1,0 +1,88 @@
+namespace bloodychef.tool.gz
+
+fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    let decompress = false
+    let level: u8 = 6
+    let in_path: Option<str> = .None
+    let out_path: Option<str> = .None
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i]
+        if a == "-d" || a == "--decompress" {
+            decompress = true
+            i += 1
+            continue
+        }
+        if a == "-1" { level = 1; i += 1; continue }
+        if a == "-2" { level = 2; i += 1; continue }
+        if a == "-3" { level = 3; i += 1; continue }
+        if a == "-4" { level = 4; i += 1; continue }
+        if a == "-5" { level = 5; i += 1; continue }
+        if a == "-6" { level = 6; i += 1; continue }
+        if a == "-7" { level = 7; i += 1; continue }
+        if a == "-8" { level = 8; i += 1; continue }
+        if a == "-9" { level = 9; i += 1; continue }
+        if (a == "-i" || a == "--input") && i + 1 < args.len() {
+            in_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if (a == "-o" || a == "--output") && i + 1 < args.len() {
+            out_path = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if a == "-h" || a == "--help" {
+            std.sys.Stdio.eprintln("usage: bchef-gz [-d] [-1..-9] [-i FILE] [-o FILE]")
+            return 0
+        }
+        i += 1
+    }
+    let data: Vec<u8> = match in_path {
+        .Some(p) => std.sys.Fs.read(p) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => {
+            let b = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            std.bytes.Bytes.into_vec(move b)
+        }
+    }
+    let out: Vec<u8> = if decompress {
+        std.compress.gzip.decompress(data, 256 * 1024 * 1024) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                return 1
+            }
+        }
+    } else {
+        std.compress.gzip.compress_level(data, level)
+    }
+    match out_path {
+        .Some(p) => std.sys.Fs.write(p, out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                return 1
+            }
+        },
+        .None => std.sys.Stdio.write_out(out) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef-gz: ${std.text.show(e)}")
+                return 1
+            }
+        },
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run() }
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "bloodychef.wasm"
+    src: "."
+    entry: "bloodychef.wasm.root"
+    deps: [Dep { name: "bloodychef.core", caps: [] }]
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["chef_*"] }
+}

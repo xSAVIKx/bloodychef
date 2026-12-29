@@ -1,0 +1,83 @@
+namespace bloodychef.core
+
+@derive(Eq, Show)
+pub struct OpError {
+    pub message: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ArgSpec {
+    pub name: str
+    pub label: str
+    pub kind: str
+    pub default_val: str
+    pub options: Vec<str>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct OpMeta {
+    pub id: str
+    pub name: str
+    pub category: str
+    pub description: str
+    pub aliases: Vec<str>
+    pub args: Vec<ArgSpec>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ArgKV {
+    pub key: str
+    pub value: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct RecipeStep {
+    pub op: str
+    pub enabled: bool = true
+    pub breakpoint: bool = false
+    pub args: Vec<ArgKV> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Recipe {
+    pub steps: Vec<RecipeStep>
+    pub inspect_step: i64 = -1
+}
+
+@derive(std.Json, Eq, Show)
+pub struct StepTrace {
+    pub op: str
+    pub enabled: bool
+    pub duration_us: u64
+    pub output_len: u64
+    pub preview: str
+    pub error: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct BakeMeta {
+    pub ok: bool
+    pub error: str
+    pub error_step: i64
+    pub stopped_at_step: i64 = -1
+    pub inspected_step: i64 = -1
+    pub detected_mime: str = ""
+    pub output_is_utf8: bool
+    pub output_len: u64
+    pub total_duration_us: u64
+    pub steps: Vec<StepTrace>
+}
+
+pub struct BakeOutcome {
+    pub meta: BakeMeta
+    pub output: Vec<u8>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct MagicSuggestion {
+    pub op: str
+    pub label: str
+    pub confidence: u64
+    pub reason: str
+    pub preview: str
+}

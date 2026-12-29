@@ -1,0 +1,17 @@
+{
+  "name": "BloodyChef",
+  "short_name": "BloodyChef",
+  "description": "Fast, mobile-first CyberChef-inspired workbench powered by Blood WASM.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0e12",
+  "theme_color": "#b91c1c",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

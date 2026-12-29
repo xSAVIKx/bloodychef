@@ -1,0 +1,643 @@
+namespace bloodychef.core
+
+fn parse_b64_alphabet(name: str) -> std.enc.Base64 fails { OpError } {
+    let low = std.text.ascii_lower_str(name.trim())
+    match low {
+        "standard" | "std" => std.enc.Base64.Standard,
+        "standard_nopad" | "std_nopad" | "nopad" => std.enc.Base64.StandardNoPad,
+        "url" | "urlsafe" => std.enc.Base64.Url,
+        "url_nopad" | "urlsafe_nopad" => std.enc.Base64.UrlNoPad,
+        _ => fail OpError { message: "unknown base64 alphabet '$name' (expected standard, standard_nopad, url, url_nopad)" },
+    }
+}
+
+fn parse_b32_alphabet(name: str) -> std.enc.Base32 fails { OpError } {
+    let low = std.text.ascii_lower_str(name.trim())
+    match low {
+        "standard" | "std" => std.enc.Base32.Standard,
+        "standard_nopad" | "std_nopad" | "nopad" => std.enc.Base32.StandardNoPad,
+        "hex" => std.enc.Base32.Hex,
+        "hex_nopad" => std.enc.Base32.HexNoPad,
+        _ => fail OpError { message: "unknown base32 alphabet '$name'" },
+    }
+}
+
+fn hex_delim_byte(name: str) -> Option<u8> fails { OpError } {
+    let low = std.text.ascii_lower_str(name.trim())
+    match low {
+        "none" | "" => .None,
+        "space" => .Some(' '),
+        "colon" => .Some(':'),
+        _ => fail OpError { message: "unknown hex delimiter '$name' (expected none, space, colon)" },
+    }
+}
+
+pub fn run_to_base64(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alpha = parse_b64_alphabet(arg_str(args, "alphabet", "standard"))?
+    let out_len = std.enc.base64_encoded_len(input.len(), alpha)
+    let b = std.bytes.Bytes.zeroed(out_len)
+    let dst = b.slice_mut(0, out_len)
+    let written = std.enc.base64_encode_into(input, alpha, mut dst)
+    b.truncate(written)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+pub fn run_from_base64(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alpha = parse_b64_alphabet(arg_str(args, "alphabet", "standard"))?
+    let lenient = arg_bool(args, "lenient", true)
+    let mode = if lenient { std.enc.Base64Mode.Lenient } else { std.enc.Base64Mode.Strict }
+    let has_ws = false
+    if lenient {
+        let i: u64 = 0
+        while i < input.len() {
+            if is_ascii_ws(input[i]) {
+                has_ws = true
+                break
+            }
+            i += 1
+        }
+    }
+    if has_ws {
+        let cleaned = strip_ascii_ws(input)
+        std.enc.base64_decode_vec_with(cleaned, alpha, mode) catch {
+            std.Malformed { .. } => fail OpError { message: "invalid Base64 input" }
+        }
+    } else {
+        std.enc.base64_decode_vec_with(input, alpha, mode) catch {
+            std.Malformed { .. } => fail OpError { message: "invalid Base64 input" }
+        }
+    }
+}
+
+pub fn run_to_base32(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alpha = parse_b32_alphabet(arg_str(args, "alphabet", "standard"))?
+    std.bytes.of_str(std.enc.base32_str(input, alpha))
+}
+
+pub fn run_from_base32(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alpha = parse_b32_alphabet(arg_str(args, "alphabet", "standard"))?
+    let cleaned = strip_ascii_ws(input)
+    std.enc.base32_decode_vec(cleaned, alpha) catch {
+        std.Malformed { .. } => fail OpError { message: "invalid Base32 input" }
+    }
+}
+
+const B58_ALPHABET: str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+fn b58_val(b: u8) -> Option<u64> {
+    let alpha = std.bytes.of_str(B58_ALPHABET)
+    let i: u64 = 0
+    while i < alpha.len() {
+        if alpha[i] == b {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+pub fn run_to_base58(input: [u8]) -> Vec<u8> {
+    if input.is_empty() {
+        return []
+    }
+    let zeros: u64 = 0
+    while zeros < input.len() && input[zeros] == 0 {
+        zeros += 1
+    }
+    let digits: Vec<u8> = []
+    let i = zeros
+    while i < input.len() {
+        let carry: u64 = input[i].to_u64()
+        let j: u64 = 0
+        while j < digits.len() {
+            carry += digits[j].to_u64() * 256
+            digits[j] = (carry % 58).to_u8()
+            carry = carry / 58
+            j += 1
+        }
+        while carry > 0 {
+            digits.push((carry % 58).to_u8())
+            carry = carry / 58
+        }
+        i += 1
+    }
+    let alpha = std.bytes.of_str(B58_ALPHABET)
+    let out = std.bytes.Bytes.with_capacity(zeros + digits.len())
+    let z: u64 = 0
+    while z < zeros {
+        out.push_byte('1')
+        z += 1
+    }
+    let k = digits.len()
+    while k > 0 {
+        k -= 1
+        out.push_byte(alpha[digits[k].to_u64()])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_from_base58(input: [u8]) -> Vec<u8> fails { OpError } {
+    let cleaned = trim_slice(input)
+    if cleaned.is_empty() {
+        return []
+    }
+    let zeros: u64 = 0
+    while zeros < cleaned.len() && cleaned[zeros] == '1' {
+        zeros += 1
+    }
+    let bytes: Vec<u8> = []
+    let i = zeros
+    while i < cleaned.len() {
+        let .Some(val) = b58_val(cleaned[i]) else {
+            fail OpError { message: "invalid Base58 character at offset $i" }
+        }
+        let carry = val
+        let j: u64 = 0
+        while j < bytes.len() {
+            carry += bytes[j].to_u64() * 58
+            bytes[j] = (carry & 0xff).to_u8()
+            carry = carry >> 8
+            j += 1
+        }
+        while carry > 0 {
+            bytes.push((carry & 0xff).to_u8())
+            carry = carry >> 8
+        }
+        i += 1
+    }
+    let out = std.bytes.Bytes.with_capacity(zeros + bytes.len())
+    let z: u64 = 0
+    while z < zeros {
+        out.push_byte(0)
+        z += 1
+    }
+    let k = bytes.len()
+    while k > 0 {
+        k -= 1
+        out.push_byte(bytes[k])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_to_hex(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    let delim = hex_delim_byte(arg_str(args, "delimiter", "none"))?
+    encode_hex_bytes(input, case, delim)
+}
+
+pub fn run_hex_dump(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let width = arg_u64(args, "width", 16, 8, 32)?
+    if input.is_empty() {
+        return []
+    }
+    let out = std.bytes.Bytes.with_capacity((input.len() / width + 1) * (width * 4 + 16))
+    let off: u64 = 0
+    while off < input.len() {
+        out.push_hex(off, 8, std.enc.Case.Lower)
+        out.push_str("  ")
+        let i: u64 = 0
+        while i < width {
+            if off + i < input.len() {
+                let b = input[off + i]
+                out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
+                out.push_byte(std.enc.hex_digit_lower((b & 0x0f).to_u64()))
+                out.push_byte(' ')
+            } else {
+                out.push_str("   ")
+            }
+            if width == 16 && i == 7 {
+                out.push_byte(' ')
+            }
+            i += 1
+        }
+        out.push_str(" |")
+        let j: u64 = 0
+        while j < width && off + j < input.len() {
+            let b = input[off + j]
+            if b >= 0x20 && b <= 0x7e {
+                out.push_byte(b)
+            } else {
+                out.push_byte('.')
+            }
+            j += 1
+        }
+        out.push_byte('|')
+        off += width
+        if off < input.len() {
+            out.push_byte('\n')
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_to_binary(input: [u8], args: [ArgKV]) -> Vec<u8> {
+    let delim = arg_str(args, "delimiter", "space")
+    let sep = delim != "none"
+    if input.is_empty() {
+        return []
+    }
+    let out = std.bytes.Bytes.with_capacity(input.len() * 9)
+    let i: u64 = 0
+    while i < input.len() {
+        if sep && i > 0 {
+            out.push_byte(' ')
+        }
+        let b = input[i]
+        let bit: u64 = 8
+        while bit > 0 {
+            bit -= 1
+            out.push_byte(if ((b >> bit.to_u8()) & 1) == 1 { '1' } else { '0' })
+        }
+        i += 1
+    }
+    let _ = delim
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_from_binary(input: [u8]) -> Vec<u8> fails { OpError } {
+    let bits = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if is_ascii_ws(ch) || ch == '_' || ch == '-' || ch == ':' {
+            i += 1
+            continue
+        }
+        if ch != '0' && ch != '1' {
+            fail OpError { message: "invalid binary character at offset $i" }
+        }
+        bits.push_byte(ch)
+        i += 1
+    }
+    let bs = bits.view_of()
+    if (bs.len() % 8) != 0 {
+        fail OpError { message: "binary input length (${bs.len()}) must be a multiple of 8" }
+    }
+    let out = std.bytes.Bytes.with_capacity(bs.len() / 8)
+    let p: u64 = 0
+    while p < bs.len() {
+        let val: u8 = 0
+        let k: u64 = 0
+        while k < 8 {
+            val = (val << 1) | (if bs[p + k] == '1' { 1 } else { 0 })
+            k += 1
+        }
+        out.push_byte(val)
+        p += 8
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn push_u8_radix(mut out: std.bytes.Bytes, v: u8, base: u64) {
+    if base == 16 {
+        out.push_byte(std.enc.hex_digit_lower((v >> 4).to_u64()))
+        out.push_byte(std.enc.hex_digit_lower((v & 0x0f).to_u64()))
+    } else if base == 8 {
+        let zero: u8 = '0'
+        out.push_byte((zero.to_u64() + (v.to_u64() / 64)).to_u8())
+        out.push_byte((zero.to_u64() + ((v.to_u64() / 8) % 8)).to_u8())
+        out.push_byte((zero.to_u64() + (v.to_u64() % 8)).to_u8())
+    } else {
+        out.push_u64(v.to_u64())
+    }
+}
+
+pub fn run_to_charcode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let base = arg_u64(args, "base", 16, 8, 16)?
+    if base != 8 && base != 10 && base != 16 {
+        fail OpError { message: "charcode base must be 8, 10, or 16 (got $base)" }
+    }
+    let delim = if arg_str(args, "delimiter", "space") == "comma" { "," } else { " " }
+    let out = std.bytes.Bytes.with_capacity(input.len() * 4)
+    let i: u64 = 0
+    while i < input.len() {
+        if i > 0 {
+            out.push_str(delim)
+        }
+        push_u8_radix(mut out, input[i], base)
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn parse_digit_radix(ch: u8, base: u64) -> Option<u64> {
+    let d: u64 = if ch >= '0' && ch <= '9' {
+        (ch - '0').to_u64()
+    } else if ch >= 'a' && ch <= 'f' {
+        10 + (ch - 'a').to_u64()
+    } else if ch >= 'A' && ch <= 'F' {
+        10 + (ch - 'A').to_u64()
+    } else {
+        return .None
+    }
+    if d < base { .Some(d) } else { .None }
+}
+
+pub fn run_from_charcode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let base = arg_u64(args, "base", 16, 8, 16)?
+    if base != 8 && base != 10 && base != 16 {
+        fail OpError { message: "charcode base must be 8, 10, or 16 (got $base)" }
+    }
+    let out = std.bytes.Bytes.with_capacity(input.len() / 2)
+    let i: u64 = 0
+    while i < input.len() {
+        while i < input.len() && (is_ascii_ws(input[i]) || input[i] == ',' || input[i] == ';') {
+            i += 1
+        }
+        if i >= input.len() {
+            break
+        }
+        if base == 16 && input[i] == '0' && i + 1 < input.len() && (input[i + 1] == 'x' || input[i + 1] == 'X') {
+            i += 2
+        }
+        let val: u64 = 0
+        let digits: u64 = 0
+        while i < input.len() && !is_ascii_ws(input[i]) && input[i] != ',' && input[i] != ';' {
+            let .Some(d) = parse_digit_radix(input[i], base) else {
+                fail OpError { message: "invalid charcode digit at offset $i" }
+            }
+            val = val * base + d
+            if val > 255 {
+                fail OpError { message: "charcode value exceeds 255 at offset $i" }
+            }
+            digits += 1
+            i += 1
+        }
+        if digits > 0 {
+            out.push_byte(val.to_u8())
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_url_encode(input: [u8], args: [ArgKV]) -> Vec<u8> {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "component").trim())
+    let pset = if mode == "form" { std.enc.PercentSet.Form } else { std.enc.PercentSet.Component }
+    let s = ""
+    std.enc.push_percent_bytes(mut s, input, pset)
+    std.bytes.of_str(s)
+}
+
+pub fn run_url_decode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let mode = std.text.ascii_lower_str(arg_str(args, "mode", "component").trim())
+    if mode == "form" {
+        std.enc.percent_decode_form_bytes(input) catch {
+            std.Malformed { .. } => fail OpError { message: "invalid form URL-encoded input" }
+        }
+    } else {
+        std.enc.percent_decode_bytes(input) catch {
+            std.Malformed { .. } => fail OpError { message: "invalid URL-encoded input" }
+        }
+    }
+}
+
+pub fn run_html_encode(input: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(input.len() + 16)
+    let i: u64 = 0
+    while i < input.len() {
+        let ch = input[i]
+        if ch == '&' {
+            out.push_str("&amp;")
+        } else if ch == '<' {
+            out.push_str("&lt;")
+        } else if ch == '>' {
+            out.push_str("&gt;")
+        } else if ch == '"' {
+            out.push_str("&quot;")
+        } else if ch == '\'' {
+            out.push_str("&#39;")
+        } else {
+            out.push_byte(ch)
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn push_utf8_codepoint(mut out: std.bytes.Bytes, cp: u64) {
+    if cp <= 0x7f {
+        out.push_byte(cp.to_u8())
+    } else if cp <= 0x7ff {
+        out.push_byte((0xc0 | (cp >> 6)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    } else if cp <= 0xffff {
+        out.push_byte((0xe0 | (cp >> 12)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    } else if cp <= 0x10ffff {
+        out.push_byte((0xf0 | (cp >> 18)).to_u8())
+        out.push_byte((0x80 | ((cp >> 12) & 0x3f)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    }
+}
+
+pub fn run_html_decode(input: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        if input[i] == '&' {
+            let end = i + 1
+            while end < input.len() && end - i <= 12 && input[end] != ';' {
+                end += 1
+            }
+            if end < input.len() && input[end] == ';' {
+                let ent_opt: Option<str> = try {
+                    .Some(std.text.from_utf8_slice(input[(i + 1)..end])?)
+                } catch {
+                    std.Malformed { .. } => .None
+                }
+                let .Some(ent) = ent_opt else {
+                    out.push_byte(input[i])
+                    i += 1
+                    continue
+                }
+                if ent == "amp" {
+                    out.push_byte('&')
+                    i = end + 1
+                    continue
+                } else if ent == "lt" {
+                    out.push_byte('<')
+                    i = end + 1
+                    continue
+                } else if ent == "gt" {
+                    out.push_byte('>')
+                    i = end + 1
+                    continue
+                } else if ent == "quot" {
+                    out.push_byte('"')
+                    i = end + 1
+                    continue
+                } else if ent == "apos" {
+                    out.push_byte('\'')
+                    i = end + 1
+                    continue
+                } else if ent == "nbsp" {
+                    out.push_byte(0xc2)
+                    out.push_byte(0xa0)
+                    i = end + 1
+                    continue
+                } else if ent.starts_with("#x") || ent.starts_with("#X") {
+                    let hx = ent[2..ent.len()]
+                    let cp: u64 = 0
+                    let ok = !hx.is_empty()
+                    let k: u64 = 0
+                    while k < hx.len() {
+                        let .Some(d) = std.enc.hex_nibble(hx.byte(k)) else {
+                            ok = false
+                            break
+                        }
+                        cp = cp * 16 + d.to_u64()
+                        k += 1
+                    }
+                    if ok && cp <= 0x10ffff {
+                        push_utf8_codepoint(mut out, cp)
+                        i = end + 1
+                        continue
+                    }
+                } else if ent.starts_with("#") {
+                    let ds = ent[1..ent.len()]
+                    let parsed = std.num.parse_u64(ds) catch {
+                        std.Malformed { .. } | std.Overflow { .. } => 0x110000
+                    }
+                    if parsed <= 0x10ffff {
+                        push_utf8_codepoint(mut out, parsed)
+                        i = end + 1
+                        continue
+                    }
+                }
+            }
+        }
+        out.push_byte(input[i])
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_escape_unicode(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let out = std.bytes.Bytes.with_capacity(text.len() * 2)
+    for c in text.chars() {
+        let u: u32 = c
+        if u == 0x5cu32 {
+            out.push_str("\\\\")
+        } else if u == 0x22u32 {
+            out.push_str("\\\"")
+        } else if u == 0x0au32 {
+            out.push_str("\\n")
+        } else if u == 0x0du32 {
+            out.push_str("\\r")
+        } else if u == 0x09u32 {
+            out.push_str("\\t")
+        } else if u >= 0x20 && u <= 0x7e {
+            out.push_byte(u.to_u8())
+        } else if u <= 0xffff {
+            out.push_str("\\u")
+            out.push_hex(u.to_u64(), 4, std.enc.Case.Lower)
+        } else {
+            // Surrogate pair
+            let v = u - 0x10000
+            let hi = 0xd800 + (v >> 10)
+            let lo = 0xdc00 + (v & 0x3ff)
+            out.push_str("\\u")
+            out.push_hex(hi.to_u64(), 4, std.enc.Case.Lower)
+            out.push_str("\\u")
+            out.push_hex(lo.to_u64(), 4, std.enc.Case.Lower)
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn read_hex4(bs: [u8], pos: u64) -> Option<u64> {
+    if pos + 4 > bs.len() {
+        return .None
+    }
+    let v: u64 = 0
+    let i: u64 = 0
+    while i < 4 {
+        let .Some(d) = std.enc.hex_nibble(bs[pos + i]) else {
+            return .None
+        }
+        v = v * 16 + d.to_u64()
+        i += 1
+    }
+    .Some(v)
+}
+
+pub fn run_unescape_unicode(input: [u8]) -> Vec<u8> fails { OpError } {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0
+    while i < input.len() {
+        if input[i] == '\\' && i + 1 < input.len() {
+            let next = input[i + 1]
+            if next == 'n' {
+                out.push_byte('\n')
+                i += 2
+                continue
+            } else if next == 'r' {
+                out.push_byte('\r')
+                i += 2
+                continue
+            } else if next == 't' {
+                out.push_byte('\t')
+                i += 2
+                continue
+            } else if next == '\\' {
+                out.push_byte('\\')
+                i += 2
+                continue
+            } else if next == '"' {
+                out.push_byte('"')
+                i += 2
+                continue
+            } else if next == '\'' {
+                out.push_byte('\'')
+                i += 2
+                continue
+            } else if next == 'u' {
+                let .Some(u1) = read_hex4(input, i + 2) else {
+                    fail OpError { message: "invalid \\uXXXX escape at offset $i" }
+                }
+                if u1 >= 0xd800 && u1 <= 0xdbff && i + 12 <= input.len() && input[i + 6] == '\\' && input[i + 7] == 'u' {
+                    let .Some(u2) = read_hex4(input, i + 8) else {
+                        fail OpError { message: "invalid low surrogate escape at offset ${i + 6}" }
+                    }
+                    if u2 >= 0xdc00 && u2 <= 0xdfff {
+                        let cp = 0x10000 + ((u1 - 0xd800) << 10) + (u2 - 0xdc00)
+                        push_utf8_codepoint(mut out, cp)
+                        i += 12
+                        continue
+                    }
+                }
+                push_utf8_codepoint(mut out, u1)
+                i += 6
+                continue
+            }
+        }
+        out.push_byte(input[i])
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_punycode_encode(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let out = std.url.punycode_encode(text.trim()) catch {
+        std.Malformed { .. } => fail OpError { message: "punycode encode failed" }
+    }
+    std.bytes.of_str(out)
+}
+
+pub fn run_punycode_decode(input: [u8]) -> Vec<u8> fails { OpError } {
+    let text = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "input is not valid UTF-8" }
+    }
+    let out = std.url.punycode_decode(text.trim()) catch {
+        std.Malformed { .. } => fail OpError { message: "punycode decode failed" }
+    }
+    std.bytes.of_str(out)
+}

@@ -1,0 +1,20 @@
+# Build outputs
+dist/
+*.wasm
+!web/public/.gitkeep
+
+# Blood local caches
+.blood-cache/
+*.tmp
+
+# Web
+web/node_modules/
+web/dist/
+web/public/bloodychef.wasm
+
+# Benchmarks
+bench/tmp/
+
+# OS / editors
+.DS_Store
+*.swp

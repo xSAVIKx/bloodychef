@@ -1,0 +1,87 @@
+namespace bloodychef.core
+
+pub fn run_md5(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.md5(input), case, .None)
+}
+
+pub fn run_sha1(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    if input.len() >= (1u64 << 61) {
+        fail OpError { message: "input exceeds SHA-1 length limit" }
+    }
+    encode_hex_bytes(std.crypto.sha1(input), case, .None)
+}
+
+pub fn run_sha256(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.sha256(input), case, .None)
+}
+
+pub fn run_sha384(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.sha384(input), case, .None)
+}
+
+pub fn run_sha512(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.sha512(input), case, .None)
+}
+
+pub fn run_sha3_256(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.sha3_256(input), case, .None)
+}
+
+pub fn run_sha3_512(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.sha3_512(input), case, .None)
+}
+
+pub fn run_keccak256(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.keccak256(input), case, .None)
+}
+
+pub fn run_blake2b(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.blake2b_512(input), case, .None)
+}
+
+pub fn run_blake2s(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.crypto.blake2s_256(input), case, .None)
+}
+
+pub fn run_blake3(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    encode_hex_bytes(std.hash.blake3(input), case, .None)
+}
+
+pub fn run_hmac(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alg = std.text.ascii_lower_str(arg_str(args, "alg", "sha256").trim())
+    let key_raw = arg_str(args, "key", "")
+    let key_enc = arg_str(args, "key_encoding", "utf8")
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    let key = decode_key_bytes(key_raw, key_enc)?
+    match alg {
+        "sha1" => encode_hex_bytes(std.crypto.hmac_sha1(key, input), case, .None),
+        "sha256" => encode_hex_bytes(std.crypto.hmac_sha256(key, input), case, .None),
+        "sha384" => encode_hex_bytes(std.crypto.hmac_sha384(key, input), case, .None),
+        "sha512" => encode_hex_bytes(std.crypto.hmac_sha512(key, input), case, .None),
+        _ => fail OpError { message: "unknown HMAC algorithm '$alg' (expected sha1, sha256, sha384, sha512)" },
+    }
+}
+
+pub fn run_checksum(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let alg = std.text.ascii_lower_str(arg_str(args, "alg", "crc32").trim())
+    let case = parse_hex_case(arg_str(args, "case", "lower"))?
+    match alg {
+        "crc32" => encode_u64_hex(std.hash.crc32(input).to_u64(), 8, case),
+        "crc32c" => encode_u64_hex(std.hash.crc32c(input).to_u64(), 8, case),
+        "adler32" => encode_u64_hex(std.compress.deflate.adler32(input).to_u64(), 8, case),
+        "fnv1a64" => encode_u64_hex(std.hash.fnv1a(input), 16, case),
+        "xxh64" => encode_u64_hex(std.hash.xxh64(input, 0), 16, case),
+        _ => fail OpError { message: "unknown checksum algorithm '$alg'" },
+    }
+}

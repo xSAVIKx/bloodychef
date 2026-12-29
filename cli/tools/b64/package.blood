@@ -1,0 +1,4 @@
+Package {
+    name: "bloodychef.tool.b64"
+    entry: "bloodychef.tool.b64.main"
+}

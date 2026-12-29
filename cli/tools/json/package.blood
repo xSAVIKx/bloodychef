@@ -1,0 +1,4 @@
+Package {
+    name: "bloodychef.tool.json"
+    entry: "bloodychef.tool.json.main"
+}

@@ -1,0 +1,5 @@
+Package {
+    name: "bloodychef.cli"
+    entry: "bloodychef.cli.main"
+    deps: [Dep { name: "bloodychef.core", caps: [] }]
+}

@@ -1,0 +1,504 @@
+namespace bloodychef.core
+
+fn push_json_str(mut out: std.bytes.Bytes, s: str) {
+    let bs = std.bytes.of_str(s)
+    out.push_byte('"')
+    let i: u64 = 0
+    while i < bs.len() {
+        let b = bs[i]
+        if b == '"' {
+            out.push_str("\\\"")
+        } else if b == '\\' {
+            out.push_str("\\\\")
+        } else if b == '\n' {
+            out.push_str("\\n")
+        } else if b == '\r' {
+            out.push_str("\\r")
+        } else if b == '\t' {
+            out.push_str("\\t")
+        } else if b < 0x20 {
+            out.push_str("\\u00")
+            out.push_hex(b.to_u64(), 2, std.enc.Case.Lower)
+        } else {
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out.push_byte('"')
+}
+
+fn pretty_or_raw(raw: Vec<u8>) -> Vec<u8> {
+    let pretty = std.bytes.Bytes.with_capacity(raw.len() * 2)
+    std.json.format_pretty_into(raw, std.json.PrettyOptions { indent: 2 }, mut pretty) catch {
+        std.json.Bad { .. } => return raw.clone()
+    }
+    std.bytes.Bytes.into_vec(move pretty)
+}
+
+// ── TOML ───────────────────────────────────────────────────────────────────────
+
+pub fn run_toml_to_json(input: [u8]) -> Vec<u8> fails { OpError } {
+    let val = toml.parse_bytes(input) catch {
+        e => fail OpError { message: "TOML parse failed: ${std.text.show(e)}" }
+    }
+    let json_str = toml.encode_json(val, false)
+    pretty_or_raw(std.bytes.of_str(json_str))
+}
+
+// ── YAML ───────────────────────────────────────────────────────────────────────
+
+fn write_yaml_json(doc: yaml.Doc, id: yaml.NodeId, depth: u64, mut out: std.bytes.Bytes) {
+    if depth > 64 {
+        out.push_str("null")
+        return
+    }
+    let kind = doc.kind(id)
+    match kind {
+        yaml.NodeKind.Doc => {
+            if doc.first_child(id) is .Some(c) {
+                write_yaml_json(doc, c, depth + 1, mut out)
+            } else {
+                out.push_str("null")
+            }
+        }
+        yaml.NodeKind.Alias => {
+            if doc.resolve(id) is .Some(target) {
+                write_yaml_json(doc, target, depth + 1, mut out)
+            } else {
+                out.push_str("null")
+            }
+        }
+        yaml.NodeKind.Seq => {
+            out.push_byte('[')
+            let first = true
+            let cur_opt = doc.first_child(id)
+            while cur_opt is .Some(c) {
+                if !first {
+                    out.push_byte(',')
+                }
+                first = false
+                write_yaml_json(doc, c, depth + 1, mut out)
+                cur_opt = doc.next_child(id, c)
+            }
+            out.push_byte(']')
+        }
+        yaml.NodeKind.Map => {
+            out.push_byte('{')
+            let first = true
+            let cur_opt = doc.first_child(id)
+            while cur_opt is .Some(k) {
+                let v_opt = doc.next_child(id, k)
+                if !first {
+                    out.push_byte(',')
+                }
+                first = false
+                let key_s = doc.as_str(k) ?? ""
+                push_json_str(mut out, key_s)
+                out.push_byte(':')
+                if v_opt is .Some(v) {
+                    write_yaml_json(doc, v, depth + 1, mut out)
+                    cur_opt = doc.next_child(id, v)
+                } else {
+                    out.push_str("null")
+                    cur_opt = .None
+                }
+            }
+            out.push_byte('}')
+        }
+        yaml.NodeKind.Scalar => {
+            if doc.is_null(id) {
+                out.push_str("null")
+            } else if doc.as_bool(id) is .Some(b) {
+                out.push_str(if b { "true" } else { "false" })
+            } else if doc.as_i64(id) is .Some(n) {
+                out.push_i64(n)
+            } else if doc.as_u64(id) is .Some(u) {
+                out.push_u64(u)
+            } else if doc.as_f64(id) is .Some(f) {
+                out.push_str(std.text.show(f))
+            } else {
+                push_json_str(mut out, doc.as_str(id) ?? "")
+            }
+        }
+    }
+}
+
+pub fn run_yaml_to_json(input: [u8]) -> Vec<u8> fails { OpError } {
+    let doc = yaml.Doc.parse_bytes(input) catch {
+        e => fail OpError { message: "YAML parse failed: ${std.text.show(e)}" }
+    }
+    let out = std.bytes.Bytes.new()
+    if doc.root_id() is .Some(rid) {
+        write_yaml_json(doc, rid, 0, mut out)
+    } else {
+        out.push_str("null")
+    }
+    pretty_or_raw(std.bytes.Bytes.into_vec(move out))
+}
+
+// ── CBOR ───────────────────────────────────────────────────────────────────────
+
+fn write_cbor_json(v: cbor.Value, depth: u64, mut out: std.bytes.Bytes) {
+    if depth > 64 {
+        out.push_str("null")
+        return
+    }
+    match v {
+        cbor.Value.Unsigned { v: u } => out.push_u64(u),
+        cbor.Value.Negative { v: n } => {
+            out.push_byte('-')
+            out.push_u64(n + 1)
+        }
+        cbor.Value.Bool { v: b } => out.push_str(if b { "true" } else { "false" }),
+        cbor.Value.Null | cbor.Value.Undefined => out.push_str("null"),
+        cbor.Value.Simple { v: s } => out.push_u64(s.to_u64()),
+        cbor.Value.Float { v: f } => out.push_str(std.text.show(f)),
+        cbor.Value.Text { v: s } => push_json_str(mut out, s),
+        cbor.Value.Bytes { v: bs } => {
+            out.push_str("\"0x")
+            out.push_str(std.enc.hex_str(bs))
+            out.push_byte('"')
+        }
+        cbor.Value.Tag { tag, value } => {
+            out.push_str("{\"tag\":")
+            out.push_u64(tag)
+            out.push_str(",\"value\":")
+            let inner: cbor.Value = value.get()
+            write_cbor_json(inner, depth + 1, mut out)
+            out.push_byte('}')
+        }
+        cbor.Value.Array { items } => {
+            out.push_byte('[')
+            let i: u64 = 0
+            while i < items.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                write_cbor_json(items[i], depth + 1, mut out)
+                i += 1
+            }
+            out.push_byte(']')
+        }
+        cbor.Value.Map { entries } => {
+            out.push_byte('{')
+            let i: u64 = 0
+            while i < entries.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                let ent = entries[i]
+                let key_s = match ent.key {
+                    cbor.Value.Text { v: ks } => ks,
+                    cbor.Value.Unsigned { v: ku } => std.text.show(ku),
+                    _ => "key",
+                }
+                push_json_str(mut out, key_s)
+                out.push_byte(':')
+                write_cbor_json(ent.value, depth + 1, mut out)
+                i += 1
+            }
+            out.push_byte('}')
+        }
+    }
+}
+
+pub fn run_cbor_to_json(input: [u8]) -> Vec<u8> fails { OpError } {
+    let val = cbor.decode(input) catch {
+        e => fail OpError { message: "CBOR decode failed: ${std.text.show(e)}" }
+    }
+    let out = std.bytes.Bytes.new()
+    write_cbor_json(val, 0, mut out)
+    pretty_or_raw(std.bytes.Bytes.into_vec(move out))
+}
+
+// ── MessagePack ────────────────────────────────────────────────────────────────
+
+fn write_msgpack_json(v: msgpack.Value, depth: u64, mut out: std.bytes.Bytes) {
+    if depth > 64 {
+        out.push_str("null")
+        return
+    }
+    match v {
+        msgpack.Value.Nil => out.push_str("null"),
+        msgpack.Value.Bool(b) => out.push_str(if b { "true" } else { "false" }),
+        msgpack.Value.Int(n) => out.push_i64(n),
+        msgpack.Value.Uint(u) => out.push_u64(u),
+        msgpack.Value.F32(f) => out.push_str(std.text.show(f.to_f64())),
+        msgpack.Value.F64(f) => out.push_str(std.text.show(f)),
+        msgpack.Value.Str(s) => push_json_str(mut out, s),
+        msgpack.Value.Bin(bs) => {
+            out.push_str("\"0x")
+            out.push_str(std.enc.hex_str(bs))
+            out.push_byte('"')
+        }
+        msgpack.Value.Ext(_) => out.push_str("\"<ext>\""),
+        msgpack.Value.Timestamp(ts) => {
+            out.push_str("\"<ts:")
+            out.push_i64(ts.seconds())
+            out.push_str(">\"")
+        }
+        msgpack.Value.Array(items) => {
+            out.push_byte('[')
+            let i: u64 = 0
+            while i < items.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                write_msgpack_json(items[i], depth + 1, mut out)
+                i += 1
+            }
+            out.push_byte(']')
+        }
+        msgpack.Value.Map(entries) => {
+            out.push_byte('{')
+            let i: u64 = 0
+            while i < entries.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                let ent = entries[i]
+                let key_s = match ent.key {
+                    msgpack.Value.Str(ks) => ks,
+                    msgpack.Value.Int(ki) => std.text.show(ki),
+                    msgpack.Value.Uint(ku) => std.text.show(ku),
+                    _ => "key",
+                }
+                push_json_str(mut out, key_s)
+                out.push_byte(':')
+                write_msgpack_json(ent.value, depth + 1, mut out)
+                i += 1
+            }
+            out.push_byte('}')
+        }
+    }
+}
+
+pub fn run_msgpack_to_json(input: [u8]) -> Vec<u8> fails { OpError } {
+    let val = msgpack.decode_value(input) catch {
+        e => fail OpError { message: "MessagePack decode failed: ${std.text.show(e)}" }
+    }
+    let out = std.bytes.Bytes.new()
+    write_msgpack_json(val, 0, mut out)
+    pretty_or_raw(std.bytes.Bytes.into_vec(move out))
+}
+
+// ── Compression: LZ4, Snappy, XZ ───────────────────────────────────────────────
+
+pub fn run_lz4_compress(input: [u8]) -> Vec<u8> {
+    lz4.compress_frame(input)
+}
+
+pub fn run_lz4_decompress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    lz4.decompress_frame(input, max_mb * 1024 * 1024) catch {
+        e => fail OpError { message: "LZ4 decompress failed: ${std.text.show(e)}" }
+    }
+}
+
+pub fn run_snappy_compress(input: [u8]) -> Vec<u8> {
+    snappy.compress_frame(input)
+}
+
+pub fn run_snappy_decompress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    snappy.decompress_frame(input, max_mb * 1024 * 1024) catch {
+        e => fail OpError { message: "Snappy decompress failed: ${std.text.show(e)}" }
+    }
+}
+
+pub fn run_xz_compress(input: [u8]) -> Vec<u8> {
+    xz.compress(input)
+}
+
+pub fn run_xz_decompress(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let max_mb = arg_u64(args, "max_mb", 64, 1, 1024)?
+    xz.decompress(input, max_mb * 1024 * 1024) catch {
+        e => fail OpError { message: "XZ decompress failed: ${std.text.show(e)}" }
+    }
+}
+
+// ── Archives: ZIP & TAR ────────────────────────────────────────────────────────
+
+pub fn run_zip_list(input: [u8]) -> Vec<u8> fails { OpError } {
+    let ar = zip.Archive.from_bytes(input) catch {
+        e => fail OpError { message: "ZIP parse failed: ${std.text.show(e)}" }
+    }
+    let ents = ar.entries()
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < ents.len() {
+        let ent = ents[i]
+        out.push_u64(ent.uncompressed_size)
+        out.push_str("\t")
+        out.push_str(ent.path)
+        if i + 1 < ents.len() {
+            out.push_byte('\n')
+        }
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_zip_extract(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let ar = zip.Archive.from_bytes(input) catch {
+        e => fail OpError { message: "ZIP parse failed: ${std.text.show(e)}" }
+    }
+    let want = arg_str(args, "name", "")
+    let opts = zip.Options.default()
+    if !want.is_empty() {
+        return ar.bytes(want, opts) catch {
+            e => fail OpError { message: "ZIP extract '$want' failed: ${std.text.show(e)}" }
+        }
+    }
+    let ents = ar.entries()
+    if ents.is_empty() {
+        fail OpError { message: "ZIP archive is empty" }
+    }
+    ar.bytes_at(0, opts) catch {
+        e => fail OpError { message: "ZIP extract failed: ${std.text.show(e)}" }
+    }
+}
+
+pub fn run_tar_list(input: [u8]) -> Vec<u8> fails { OpError } {
+    let r = tar.Reader.new()
+    r.push(input)
+    r.finish()
+    let out = std.bytes.Bytes.new()
+    let first = true
+    while true {
+        let step = r.next() catch {
+            e => fail OpError { message: "TAR parse failed: ${std.text.show(e)}" }
+        }
+        match step {
+            tar.Step.Entry { header } => {
+                if !first {
+                    out.push_byte('\n')
+                }
+                first = false
+                out.push_u64(header.size)
+                out.push_str("\t")
+                out.push_str(header.path)
+            }
+            tar.Step.Data { .. } => {
+                let _ = r.skip_data()
+            }
+            tar.Step.EntryEnd => (),
+            tar.Step.End | tar.Step.NeedMore => break,
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_tar_extract(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let want = arg_str(args, "name", "")
+    let r = tar.Reader.new()
+    r.push(input)
+    r.finish()
+    let out = std.bytes.Bytes.new()
+    let active = false
+    let found = false
+    while true {
+        let step = r.next() catch {
+            e => fail OpError { message: "TAR parse failed: ${std.text.show(e)}" }
+        }
+        match step {
+            tar.Step.Entry { header } => {
+                if header.kind == tar.Kind.Regular {
+                    if (want.is_empty() && !found) || (!want.is_empty() && header.path == want) {
+                        active = true
+                        found = true
+                    } else {
+                        active = false
+                    }
+                } else {
+                    active = false
+                }
+            }
+            tar.Step.Data { at, len } => {
+                if active {
+                    let buf = r.buffer()
+                    out.push_bytes(buf[at..(at + len)])
+                }
+                let _ = r.skip_data()
+            }
+            tar.Step.EntryEnd => {
+                if active {
+                    break
+                }
+            }
+            tar.Step.End | tar.Step.NeedMore => break,
+        }
+    }
+    if !found {
+        fail OpError { message: if want.is_empty() { "TAR archive has no regular files" } else { "TAR entry '$want' not found" } }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+// ── PDF, Mermaid, Color, Image ─────────────────────────────────────────────────
+
+pub fn run_pdf_text(input: [u8]) -> Vec<u8> fails { OpError } {
+    let doc = pdf.parse_doc(input) catch {
+        e => fail OpError { message: "PDF parse failed: ${std.text.show(e)}" }
+    }
+    let pages = pdf.collect_pages(input, mut doc) catch {
+        e => fail OpError { message: "PDF pages failed: ${std.text.show(e)}" }
+    }
+    let out = std.bytes.Bytes.new()
+    pdf.extract_all_text(input, mut doc, pages, mut out) catch {
+        e => fail OpError { message: "PDF text extract failed: ${std.text.show(e)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_mermaid_to_svg(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let theme = std.text.ascii_lower_str(arg_str(args, "theme", "light").trim())
+    let style = if theme == "dark" { mermaid.Style.dark() } else { mermaid.Style.light() }
+    let src = std.text.from_utf8_slice(input) catch {
+        std.Malformed { .. } => fail OpError { message: "Mermaid input is not valid UTF-8" }
+    }
+    let svg = mermaid.render_svg(src, style) catch {
+        mermaid.Error.Empty => fail OpError { message: "Mermaid input is empty" },
+        mermaid.Error.UnsupportedDiagram { header, .. } => fail OpError { message: "Unsupported Mermaid diagram: $header" },
+        mermaid.Error.Syntax { line, message, .. } => fail OpError { message: "Mermaid syntax error (line $line): $message" },
+        mermaid.Error.LimitExceeded { limit, .. } => fail OpError { message: "Mermaid diagram exceeded limit ($limit)" },
+    }
+    std.bytes.of_str(svg)
+}
+
+pub fn run_color_convert(input: [u8]) -> Vec<u8> fails { OpError } {
+    let trimmed = trim_slice(input)
+    let packed_opt: Option<u32> = if color.parse_hex(trimmed) is .Some(v) {
+        .Some(v)
+    } else if color.parse_rgb(trimmed) is .Some(v) {
+        .Some(v)
+    } else {
+        color.parse_oklch(trimmed)
+    }
+    let .Some(packed) = packed_opt else {
+        fail OpError { message: "unrecognized color (try #ff3366, rgb(255,51,102), or oklch(...))" }
+    }
+    let r: u8 = ((packed >> 24) & 0xff).to_u8()
+    let g: u8 = ((packed >> 16) & 0xff).to_u8()
+    let b: u8 = ((packed >> 8) & 0xff).to_u8()
+    let a: u8 = (packed & 0xff).to_u8()
+    let hex_b = std.bytes.Bytes.with_capacity(8)
+    hex_b.push_byte('#')
+    hex_b.push_hex(r.to_u64(), 2, std.enc.Case.Lower)
+    hex_b.push_hex(g.to_u64(), 2, std.enc.Case.Lower)
+    hex_b.push_hex(b.to_u64(), 2, std.enc.Case.Lower)
+    if a != 255 {
+        hex_b.push_hex(a.to_u64(), 2, std.enc.Case.Lower)
+    }
+    let hex_s = std.bytes.Bytes.into_str_lossy(move hex_b)
+    let out = "hex: $hex_s\nrgb: rgb(${r.to_u64()}, ${g.to_u64()}, ${b.to_u64()})\nalpha: ${a.to_u64()}/255"
+    std.bytes.of_str(out)
+}
+
+pub fn run_image_info(input: [u8]) -> Vec<u8> fails { OpError } {
+    let h = image.inspect(input, image.Caps.default()) catch {
+        e => fail OpError { message: "image inspect failed: ${std.text.show(e)}" }
+    }
+    let s = "format: ${image.Format.mime(h.format)}\nwidth: ${h.w}\nheight: ${h.h}\nchannels: ${h.channels}\nalpha: ${h.has_alpha}"
+    std.bytes.of_str(s)
+}

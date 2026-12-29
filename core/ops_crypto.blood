@@ -1,0 +1,154 @@
+namespace bloodychef.core
+
+fn to_key32(bytes: [u8]) -> [u8; 32] fails { OpError } {
+    if bytes.len() != 32 {
+        fail OpError { message: "expected 32-byte key (64 hex chars), got ${bytes.len()} bytes" }
+    }
+    let out: [u8; 32] = [0; 32]
+    let i: u64 = 0
+    while i < 32 {
+        out[i] = bytes[i]
+        i += 1
+    }
+    out
+}
+
+fn to_nonce12(bytes: [u8]) -> [u8; 12] fails { OpError } {
+    if bytes.len() != 12 {
+        fail OpError { message: "expected 12-byte nonce (24 hex chars), got ${bytes.len()} bytes" }
+    }
+    let out: [u8; 12] = [0; 12]
+    let i: u64 = 0
+    while i < 12 {
+        out[i] = bytes[i]
+        i += 1
+    }
+    out
+}
+
+pub fn run_aes_gcm_encrypt(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let key = decode_hex_bytes(std.bytes.of_str(arg_str(args, "key_hex", "")))?
+    let nonce = decode_hex_bytes(std.bytes.of_str(arg_str(args, "nonce_hex", "")))?
+    let aad = std.bytes.of_str(arg_str(args, "aad", ""))
+    let out = std.bytes.Bytes.with_capacity(input.len() + 16)
+    std.crypto.aes_gcm_seal(key, nonce, aad, input, mut out) catch {
+        e => fail OpError { message: "AES-GCM encrypt failed: ${std.text.show(e)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_aes_gcm_decrypt(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let key = decode_hex_bytes(std.bytes.of_str(arg_str(args, "key_hex", "")))?
+    let nonce = decode_hex_bytes(std.bytes.of_str(arg_str(args, "nonce_hex", "")))?
+    let aad = std.bytes.of_str(arg_str(args, "aad", ""))
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    std.crypto.aes_gcm_open(key, nonce, aad, input, mut out) catch {
+        e => fail OpError { message: "AES-GCM decrypt failed: ${std.text.show(e)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_chacha20_encrypt(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let key_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "key_hex", "")))?
+    let nonce_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "nonce_hex", "")))?
+    let key = to_key32(key_b)?
+    let nonce = to_nonce12(nonce_b)?
+    let aad = std.bytes.of_str(arg_str(args, "aad", ""))
+    let out = std.bytes.Bytes.with_capacity(input.len() + 16)
+    std.crypto.chacha20_poly1305_seal(key, nonce, aad, input, mut out) catch {
+        e => fail OpError { message: "ChaCha20-Poly1305 encrypt failed: ${std.text.show(e)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_chacha20_decrypt(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let key_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "key_hex", "")))?
+    let nonce_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "nonce_hex", "")))?
+    let key = to_key32(key_b)?
+    let nonce = to_nonce12(nonce_b)?
+    let aad = std.bytes.of_str(arg_str(args, "aad", ""))
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    std.crypto.chacha20_poly1305_open(key, nonce, aad, input, mut out) catch {
+        e => fail OpError { message: "ChaCha20-Poly1305 decrypt failed: ${std.text.show(e)}" }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn run_pbkdf2_sha256(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let salt = std.bytes.of_str(arg_str(args, "salt", ""))
+    let iters = arg_u64(args, "iterations", 10000, 1, 500000)?.to_u32()
+    let out_len = arg_u64(args, "out_len", 32, 1, 256)?
+    let dk = std.crypto.pbkdf2_hmac_sha256(input, salt, iters, out_len) catch {
+        e => fail OpError { message: "PBKDF2 failed: ${std.text.show(e)}" }
+    }
+    encode_hex_bytes(dk, std.enc.Case.Lower, .None)
+}
+
+pub fn run_hkdf_sha256(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let salt = std.bytes.of_str(arg_str(args, "salt", ""))
+    let info = std.bytes.of_str(arg_str(args, "info", ""))
+    let out_len = arg_u64(args, "out_len", 32, 1, 256)?
+    let prk = std.crypto.hkdf_sha256_extract(salt, input)
+    let okm = std.crypto.hkdf_sha256_expand(prk, info, out_len) catch {
+        e => fail OpError { message: "HKDF expand failed: ${std.text.show(e)}" }
+    }
+    encode_hex_bytes(okm, std.enc.Case.Lower, .None)
+}
+
+pub fn run_argon2id(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let salt = std.bytes.of_str(arg_str(args, "salt", "bloodychef-salt"))
+    let mem_kib = arg_u64(args, "mem_kib", 4096, 8, 65536)?.to_u32()
+    let iters = arg_u64(args, "iterations", 2, 1, 32)?.to_u32()
+    let par = arg_u64(args, "parallelism", 1, 1, 16)?.to_u32()
+    let out_len = arg_u64(args, "out_len", 32, 4, 256)?
+    let dk = std.crypto.argon2id(input, salt, mem_kib, iters, par, out_len) catch {
+        e => fail OpError { message: "Argon2id failed: ${std.text.show(e)}" }
+    }
+    encode_hex_bytes(dk, std.enc.Case.Lower, .None)
+}
+
+pub fn run_ed25519_public(args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let seed_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "seed_hex", "")))?
+    let seed = to_key32(seed_b)?
+    let pubk = std.crypto.ed25519_public(seed)
+    encode_hex_bytes(pubk, std.enc.Case.Lower, .None)
+}
+
+pub fn run_ed25519_sign(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let seed_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "seed_hex", "")))?
+    let seed = to_key32(seed_b)?
+    let sig = std.crypto.ed25519_sign_bytes(seed, input)
+    encode_hex_bytes(sig, std.enc.Case.Lower, .None)
+}
+
+pub fn run_ed25519_verify(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let pub_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "pubkey_hex", "")))?
+    let pubk = to_key32(pub_b)?
+    let sig = decode_hex_bytes(std.bytes.of_str(arg_str(args, "sig_hex", "")))?
+    if sig.len() != 64 {
+        fail OpError { message: "expected 64-byte signature (128 hex chars), got ${sig.len()} bytes" }
+    }
+    let chk = std.crypto.ed25519_verify_bytes(pubk, input, sig)
+    match chk {
+        std.crypto.SignatureCheck.Valid => std.bytes.of_str("valid"),
+        std.crypto.SignatureCheck.Invalid => std.bytes.of_str("invalid"),
+    }
+}
+
+pub fn run_x25519_public(args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let sec_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "secret_hex", "")))?
+    let sec = to_key32(sec_b)?
+    let pubk = std.crypto.x25519_public(sec)
+    encode_hex_bytes(pubk, std.enc.Case.Lower, .None)
+}
+
+pub fn run_x25519_shared(args: [ArgKV]) -> Vec<u8> fails { OpError } {
+    let sec_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "secret_hex", "")))?
+    let peer_b = decode_hex_bytes(std.bytes.of_str(arg_str(args, "peer_hex", "")))?
+    let sec = to_key32(sec_b)?
+    let peer = to_key32(peer_b)?
+    let shared = std.crypto.x25519_shared(sec, peer) catch {
+        e => fail OpError { message: "X25519 failed: ${std.text.show(e)}" }
+    }
+    encode_hex_bytes(shared, std.enc.Case.Lower, .None)
+}

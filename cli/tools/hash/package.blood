@@ -1,0 +1,4 @@
+Package {
+    name: "bloodychef.tool.hash"
+    entry: "bloodychef.tool.hash.main"
+}
