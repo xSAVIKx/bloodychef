@@ -1,0 +1,145 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bench-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld zstd jq ripgrep
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Install hyperfine and Rust comparison CLIs
+        run: |
+          mkdir -p "$HOME/.bench-bin"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          curl -fsSL https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C "$TMP" --strip-components=1
+          cp "$TMP/hyperfine" "$HOME/.bench-bin/hyperfine"
+          mkdir -p "$TMP/uu"
+          curl -fsSL https://github.com/uutils/coreutils/releases/download/0.13.0/coreutils-0.13.0-x86_64-unknown-linux-musl.tar.gz \
+            | tar -xz -C "$TMP/uu" --strip-components=1
+          cp "$TMP/uu/coreutils" "$HOME/.bench-bin/coreutils"
+          curl -fsSL https://github.com/01mf02/jaq/releases/download/v3.2.0/jaq-x86_64-unknown-linux-gnu \
+            -o "$HOME/.bench-bin/jaq"
+          curl -fsSL https://github.com/BLAKE3-team/BLAKE3/releases/download/1.8.9/b3sum_linux_x64_bin \
+            -o "$HOME/.bench-bin/b3sum"
+          chmod +x "$HOME/.bench-bin/"*
+          echo "$HOME/.bench-bin" >> "$GITHUB_PATH"
+
+      - name: Build bchef and standalone tools
+        run: ./scripts/build-tools.sh
+
+      - name: Run cross-platform Rust vs C vs Blood benchmarks
+        run: UU_COREUTILS="$HOME/.bench-bin/coreutils" bun scripts/bench-cross.mjs --out bench-linux.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-linux
+          path: bench-linux.md
+
+  bench-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Install hyperfine and Rust comparison CLIs
+        run: |
+          brew install hyperfine uutils-coreutils b3sum ripgrep jq zstd
+          mkdir -p "$HOME/.bench-bin"
+          curl -fsSL https://github.com/01mf02/jaq/releases/download/v3.2.0/jaq-aarch64-apple-darwin \
+            -o "$HOME/.bench-bin/jaq"
+          chmod +x "$HOME/.bench-bin/jaq"
+          echo "$HOME/.bench-bin" >> "$GITHUB_PATH"
+
+      - name: Build bchef and standalone tools
+        run: ./scripts/build-tools.sh
+
+      - name: Run cross-platform Rust vs OS vs Blood benchmarks
+        run: UU_COREUTILS="$(brew --prefix uutils-coreutils)/libexec/uubin" bun scripts/bench-cross.mjs --out bench-macos.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-macos
+          path: bench-macos.md
+
+  bench-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Blood toolchain
+        run: |
+          Invoke-WebRequest -Uri https://blood-lang.org/install.ps1 -OutFile "$env:TEMP\blood-install.ps1"
+          & "$env:TEMP\blood-install.ps1" -NoPathUpdate
+          $bloodBin = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
+          $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Install hyperfine and Rust comparison CLIs
+        run: |
+          $binDir = Join-Path $env:TEMP "bench-bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+
+          $hfZip = Join-Path $env:TEMP "hyperfine.zip"
+          Invoke-WebRequest -Uri "https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-pc-windows-msvc.zip" -OutFile $hfZip
+          Expand-Archive -Path $hfZip -DestinationPath (Join-Path $env:TEMP "hf") -Force
+          $hfExe = Get-ChildItem -Path (Join-Path $env:TEMP "hf") -Filter "hyperfine.exe" -Recurse | Select-Object -First 1
+          Copy-Item $hfExe.FullName (Join-Path $binDir "hyperfine.exe") -Force
+
+          $uuZip = Join-Path $env:TEMP "uutils.zip"
+          Invoke-WebRequest -Uri "https://github.com/uutils/coreutils/releases/download/0.13.0/coreutils-0.13.0-x86_64-pc-windows-msvc.zip" -OutFile $uuZip
+          Expand-Archive -Path $uuZip -DestinationPath (Join-Path $env:TEMP "uu") -Force
+          $uuExe = Get-ChildItem -Path (Join-Path $env:TEMP "uu") -Filter "coreutils.exe" -Recurse | Select-Object -First 1
+          Copy-Item $uuExe.FullName (Join-Path $binDir "coreutils.exe") -Force
+
+          Invoke-WebRequest -Uri "https://github.com/01mf02/jaq/releases/download/v3.2.0/jaq-x86_64-pc-windows-msvc.exe" -OutFile (Join-Path $binDir "jaq.exe")
+          Invoke-WebRequest -Uri "https://github.com/BLAKE3-team/BLAKE3/releases/download/1.8.9/b3sum_windows_x64_bin.exe" -OutFile (Join-Path $binDir "b3sum.exe")
+
+          if (-not (Get-Command rg -ErrorAction SilentlyContinue)) {
+            choco install ripgrep -y --no-progress | Out-Null
+          }
+
+          $binDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build bchef and standalone Windows tools
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          blood build bloodychef.cli.main --release --opt 3 --lto full -o dist/bchef.exe
+          blood build bloodychef.tool.b64.main --release --opt 3 --lto full -o dist/bchef-b64.exe
+          blood build bloodychef.tool.hash.main --release --opt 3 --lto full -o dist/bchef-hash.exe
+          blood build bloodychef.tool.gz.main --release --opt 3 --lto full -o dist/bchef-gz.exe
+          blood build bloodychef.tool.json.main --release --opt 3 --lto full -o dist/bchef-json.exe
+          Get-ChildItem dist\*.exe | Format-Table Name, Length
+
+      - name: Run cross-platform Rust vs Blood benchmarks
+        run: |
+          $env:UU_COREUTILS = Join-Path $env:TEMP "bench-bin\coreutils.exe"
+          bun scripts/bench-cross.mjs --out bench-windows.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-windows
+          path: bench-windows.md

@@ -52,3 +52,63 @@ jobs:
           bun install --frozen-lockfile
           bun test
           bun run build
+
+  native-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Ensure Blood toolchain is installed
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.blood/bin:$PATH"
+          blood --version
+
+      - name: Blood check, lint, and unit tests
+        run: |
+          blood check
+          blood lint
+          blood test
+
+      - name: Build native macOS CLI + standalone tools & run parity tests
+        run: |
+          ./scripts/build-tools.sh
+          bun scripts/test-cli.mjs dist/bchef
+
+  native-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Blood toolchain
+        run: |
+          Invoke-WebRequest -Uri https://blood-lang.org/install.ps1 -OutFile "$env:TEMP\blood-install.ps1"
+          & "$env:TEMP\blood-install.ps1" -NoPathUpdate
+          $bloodBin = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
+          $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $bloodBin "blood.exe") --version
+
+      - name: Blood check, lint, and unit tests
+        run: |
+          blood check
+          blood lint
+          blood test
+
+      - name: Build native Windows CLI + standalone tools & run parity tests
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          blood build bloodychef.cli.main --release --opt 3 --lto full -o dist/bchef.exe
+          blood build bloodychef.tool.b64.main --release --opt 3 --lto full -o dist/bchef-b64.exe
+          blood build bloodychef.tool.hash.main --release --opt 3 --lto full -o dist/bchef-hash.exe
+          blood build bloodychef.tool.gz.main --release --opt 3 --lto full -o dist/bchef-gz.exe
+          blood build bloodychef.tool.json.main --release --opt 3 --lto full -o dist/bchef-json.exe
+          Get-ChildItem dist\*.exe | Format-Table Name, Length
+          bun scripts/test-cli.mjs dist/bchef.exe

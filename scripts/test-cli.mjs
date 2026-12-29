@@ -4,8 +4,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 
-const bin = path.resolve(process.argv[2] ?? "dist/bchef");
+const isWin = process.platform === "win32";
+const exeExt = isWin ? ".exe" : "";
+
+const bin = path.resolve(process.argv[2] ?? `dist/bchef${exeExt}`);
 assert.ok(fs.existsSync(bin), `CLI binary not found: ${bin}`);
 
 function run(cmd, args, input = undefined) {
@@ -45,6 +49,7 @@ for (const id of [
 }
 
 // 2. Error paths return non-zero exit code
+const missingPath = path.join(os.tmpdir(), "bloodychef-definitely-missing.bin");
 for (const badArgs of [
   [],
   ["unknown-op"],
@@ -53,14 +58,14 @@ for (const badArgs of [
   ["to-base64", "missing_equals"],
   ["to-base64", "-i"],
   ["to-base64", "-o"],
-  ["to-base64", "-i", "/nonexistent/bloodychef-missing.bin"],
+  ["to-base64", "-i", missingPath],
   ["from-hex", "extra=ignored"],
 ]) {
   const r = bchef(badArgs, badArgs[0] === "from-hex" ? Buffer.from("abc") : undefined);
   assert.equal(r.status, 1, `Expected exit 1 for ${JSON.stringify(badArgs)}, got ${r.status}`);
 }
 
-// 3. Stdin/stdout parity vs Linux native tools across fixtures
+// 3. Stdin/stdout parity vs Node/Bun built-ins (plus opportunistic OS CLI cross-checks)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bchef-cli-test-"));
 try {
   const fixtures = [
@@ -75,19 +80,26 @@ try {
     const outFile = path.join(tmp, `${fx.name}.out`);
     fs.writeFileSync(file, fx.buf);
 
+    const wantB64 = Buffer.from(fx.buf.toString("base64"));
+
     // base64 encode (stdin + -i/-o)
-    const sysB64 = run("base64", ["-w0", file]);
-    assert.equal(sysB64.status, 0);
     const cliB64 = bchef(["to-base64"], fx.buf);
     assert.equal(cliB64.status, 0);
-    assert.ok(cliB64.stdout.equals(sysB64.stdout), `base64 encode mismatch on ${fx.name}`);
+    assert.ok(cliB64.stdout.equals(wantB64), `base64 encode mismatch on ${fx.name}`);
 
     const cliB64File = bchef(["to-base64", "-i", file, "-o", outFile]);
     assert.equal(cliB64File.status, 0);
-    assert.ok(fs.readFileSync(outFile).equals(sysB64.stdout), `base64 -i/-o mismatch on ${fx.name}`);
+    assert.ok(fs.readFileSync(outFile).equals(wantB64), `base64 -i/-o mismatch on ${fx.name}`);
+
+    if (!isWin) {
+      const sysB64 = run("base64", ["-w0", file]);
+      if (sysB64.status === 0 && !sysB64.error) {
+        assert.ok(cliB64.stdout.equals(sysB64.stdout), `base64 mismatch vs OS base64 on ${fx.name}`);
+      }
+    }
 
     // base64 decode
-    const cliB64d = bchef(["b64d"], sysB64.stdout);
+    const cliB64d = bchef(["b64d"], wantB64);
     assert.equal(cliB64d.status, 0);
     assert.ok(cliB64d.stdout.equals(fx.buf), `base64 decode mismatch on ${fx.name}`);
 
@@ -100,42 +112,61 @@ try {
     assert.ok(cliHexd.stdout.equals(fx.buf), `hex decode mismatch on ${fx.name}`);
 
     // sha256 parity
-    const sysSha = run("sha256sum", [file]).stdout.toString().trim().split(/\s+/)[0];
+    const wantSha = crypto.createHash("sha256").update(fx.buf).digest("hex");
     const cliSha = bchef(["sha256"], fx.buf);
     assert.equal(cliSha.status, 0);
-    assert.equal(cliSha.stdout.toString(), sysSha, `sha256 mismatch on ${fx.name}`);
+    assert.equal(cliSha.stdout.toString(), wantSha, `sha256 mismatch on ${fx.name}`);
 
-    // gzip / gunzip interoperability with Linux gzip
+    if (!isWin) {
+      const sysSha = run("sha256sum", [file]);
+      if (sysSha.status === 0 && !sysSha.error) {
+        const gotSys = sysSha.stdout.toString().trim().split(/\s+/)[0];
+        assert.equal(cliSha.stdout.toString(), gotSys, `sha256 mismatch vs sha256sum on ${fx.name}`);
+      }
+    }
+
+    // gzip / gunzip interoperability with zlib (and OS gzip when available)
     const cliGz = bchef(["gz", "level=6"], fx.buf);
     assert.equal(cliGz.status, 0);
-    const sysUngz = run("gzip", ["-dc"], cliGz.stdout);
-    assert.equal(sysUngz.status, 0);
-    assert.ok(sysUngz.stdout.equals(fx.buf), `Linux gzip -dc failed on bchef output (${fx.name})`);
+    assert.ok(zlib.gunzipSync(cliGz.stdout).equals(fx.buf), `zlib gunzip failed on bchef output (${fx.name})`);
 
-    const sysGz = run("gzip", ["-6", "-c", file]).stdout;
-    const cliUngz = bchef(["ungz"], sysGz);
+    const nodeGz = zlib.gzipSync(fx.buf, { level: 6 });
+    const cliUngz = bchef(["ungz"], nodeGz);
     assert.equal(cliUngz.status, 0);
-    assert.ok(cliUngz.stdout.equals(fx.buf), `bchef ungz failed on Linux gzip output (${fx.name})`);
+    assert.ok(cliUngz.stdout.equals(fx.buf), `bchef ungz failed on zlib gzip output (${fx.name})`);
+
+    if (!isWin) {
+      const sysUngz = run("gzip", ["-dc"], cliGz.stdout);
+      if (sysUngz.status === 0 && !sysUngz.error) {
+        assert.ok(sysUngz.stdout.equals(fx.buf), `OS gzip -dc failed on bchef output (${fx.name})`);
+      }
+    }
   }
 
-  // 4. JSON parity vs jq
+  // 4. JSON parity vs JSON.stringify/parse (and jq when available)
   const rawJson = Buffer.from('{  "a": 1, "b": [true, false, null, "hi  there"], "utf8": "🔥日本語"  }\n');
-  const sysJq = run("jq", ["-c", "."], rawJson);
-  assert.equal(sysJq.status, 0);
+  const wantJson = JSON.stringify(JSON.parse(rawJson.toString()));
   const cliJq = bchef(["jq"], rawJson);
   assert.equal(cliJq.status, 0);
-  assert.equal(cliJq.stdout.toString(), sysJq.stdout.toString().trim());
+  assert.equal(cliJq.stdout.toString(), wantJson);
+
+  if (!isWin) {
+    const sysJq = run("jq", ["-c", "."], rawJson);
+    if (sysJq.status === 0 && !sysJq.error) {
+      assert.equal(cliJq.stdout.toString(), sysJq.stdout.toString().trim());
+    }
+  }
 
   const cliPretty = bchef(["jq-pretty", "indent=4"], cliJq.stdout);
   assert.equal(cliPretty.status, 0);
   assert.deepEqual(JSON.parse(cliPretty.stdout.toString()), JSON.parse(rawJson.toString()));
 
-  // 5. Chained bake round-trip + --trace + category filter + fork + extra Linux tools
+  // 5. Chained bake round-trip + --trace + category filter + fork + extra hash parity
   const packed = bchef(["bake", "gzip level=6 | to_base64"], rawJson);
   assert.equal(packed.status, 0);
   const unpacked = bchef(["bake", "--trace", "from_base64 | gunzip | json_minify"], packed.stdout);
   assert.equal(unpacked.status, 0);
-  assert.equal(unpacked.stdout.toString(), cliJq.stdout.toString());
+  assert.equal(unpacked.stdout.toString(), wantJson);
   assert.ok(unpacked.stderr.toString().includes("[total]"));
 
   const listHash = bchef(["list", "--category", "Hashing"]);
@@ -147,35 +178,47 @@ try {
   assert.equal(forked.status, 0);
   assert.equal(forked.stdout.toString(), "YQ==\nYg==\nYw==");
 
-  // Extra parity checks against Linux tools when installed
+  // Extra parity checks against crypto built-ins
   const probeText = Buffer.from("BloodyChef cross-tool check!\n");
-  for (const [op, cmd, args] of [
-    ["md5", "md5sum", []],
-    ["sha1", "sha1sum", []],
-    ["sha512", "sha512sum", []],
-    ["b2sum", "b2sum", []],
-    ["b32", "base32", ["-w0"]],
+  for (const [op, nodeAlg] of [
+    ["md5", "md5"],
+    ["sha1", "sha1"],
+    ["sha512", "sha512"],
   ]) {
-    const sys = run(cmd, args, probeText);
-    if (sys.status === 0 && !sys.error) {
-      const want = sys.stdout.toString().trim().split(/\s+/)[0];
-      const got = bchef([op], probeText);
-      assert.equal(got.status, 0);
-      assert.equal(got.stdout.toString(), want, `${op} mismatch vs ${cmd}`);
-    }
+    const got = bchef([op], probeText);
+    assert.equal(got.status, 0);
+    assert.equal(got.stdout.toString(), crypto.createHash(nodeAlg).update(probeText).digest("hex"), `${op} mismatch`);
   }
 
-  // Zstd interop with Linux zstd
-  const cliZst = bchef(["zstd"], probeText);
-  assert.equal(cliZst.status, 0);
-  const sysUnzst = run("zstd", ["-dc"], cliZst.stdout);
-  if (sysUnzst.status === 0 && !sysUnzst.error) {
-    assert.ok(sysUnzst.stdout.equals(probeText), "Linux zstd -dc failed on bchef zstd output");
+  // Opportunistic OS CLI checks
+  if (!isWin) {
+    for (const [op, cmd, args] of [
+      ["md5", "md5sum", []],
+      ["sha1", "sha1sum", []],
+      ["sha512", "sha512sum", []],
+      ["b2sum", "b2sum", []],
+      ["b32", "base32", ["-w0"]],
+    ]) {
+      const sys = run(cmd, args, probeText);
+      if (sys.status === 0 && !sys.error) {
+        const want = sys.stdout.toString().trim().split(/\s+/)[0];
+        const got = bchef([op], probeText);
+        assert.equal(got.status, 0);
+        assert.equal(got.stdout.toString(), want, `${op} mismatch vs ${cmd}`);
+      }
+    }
+
+    const cliZst = bchef(["zstd"], probeText);
+    assert.equal(cliZst.status, 0);
+    const sysUnzst = run("zstd", ["-dc"], cliZst.stdout);
+    if (sysUnzst.status === 0 && !sysUnzst.error) {
+      assert.ok(sysUnzst.stdout.equals(probeText), "OS zstd -dc failed on bchef zstd output");
+    }
   }
 
   // Standalone single-op binaries (when built)
   const distDir = path.dirname(bin);
-  const b64Bin = path.join(distDir, "bchef-b64");
+  const b64Bin = path.join(distDir, `bchef-b64${exeExt}`);
   if (fs.existsSync(b64Bin)) {
     const enc = run(b64Bin, [], probeText);
     assert.equal(enc.status, 0);
@@ -183,13 +226,13 @@ try {
     assert.equal(dec.status, 0);
     assert.ok(dec.stdout.equals(probeText), "bchef-b64 round-trip mismatch");
   }
-  const hashBin = path.join(distDir, "bchef-hash");
+  const hashBin = path.join(distDir, `bchef-hash${exeExt}`);
   if (fs.existsSync(hashBin)) {
     const h = run(hashBin, ["--alg", "sha256"], probeText);
     assert.equal(h.status, 0);
     assert.equal(h.stdout.toString(), crypto.createHash("sha256").update(probeText).digest("hex"));
   }
-  const gzBin = path.join(distDir, "bchef-gz");
+  const gzBin = path.join(distDir, `bchef-gz${exeExt}`);
   if (fs.existsSync(gzBin)) {
     const c = run(gzBin, ["-6"], probeText);
     assert.equal(c.status, 0);
@@ -197,18 +240,18 @@ try {
     assert.equal(d.status, 0);
     assert.ok(d.stdout.equals(probeText), "bchef-gz round-trip mismatch");
   }
-  const jsonBin = path.join(distDir, "bchef-json");
+  const jsonBin = path.join(distDir, `bchef-json${exeExt}`);
   if (fs.existsSync(jsonBin)) {
     const jm = run(jsonBin, [], rawJson);
     assert.equal(jm.status, 0);
-    assert.equal(jm.stdout.toString(), cliJq.stdout.toString());
+    assert.equal(jm.stdout.toString(), wantJson);
     const jp = run(jsonBin, ["--pretty", "--indent", "4"], jm.stdout);
     assert.equal(jp.status, 0);
     assert.deepEqual(JSON.parse(jp.stdout.toString()), JSON.parse(rawJson.toString()));
   }
 
   // 6. Magic subcommand
-  const gzBuf = run("gzip", ["-c"], Buffer.from("hello magic")).stdout;
+  const gzBuf = zlib.gzipSync(Buffer.from("hello magic"));
   const mGz = bchef(["magic"], gzBuf);
   assert.equal(mGz.status, 0);
   assert.ok(mGz.stdout.toString().includes("gunzip"));
@@ -228,4 +271,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log(`PASS: ${bin} CLI parity, chained bake, magic, and error-path tests`);
+console.log(`PASS: ${bin} (${process.platform}/${process.arch}) CLI parity, chained bake, magic, and error-path tests`);
