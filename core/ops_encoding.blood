@@ -697,10 +697,19 @@ fn read_hex4(bs: [u8], pos: u64) -> Option<u64> {
 }
 
 pub fn run_unescape_unicode(input: [u8]) -> Vec<u8> fails { OpError } {
-    let out = std.bytes.Bytes.with_capacity(input.len())
+    let n = input.len()
+    let out = std.bytes.Bytes.with_capacity(n)
     let i: u64 = 0
-    while i < input.len() {
-        if input[i] == '\\' && i + 1 < input.len() {
+    while i < n {
+        if input[i] != 0x5c {
+            let bs = std.bytes.find_byte(input, i, n, 0x5c)
+            out.push_bytes(input[i..bs])
+            if bs >= n {
+                break
+            }
+            i = bs
+        }
+        if i + 1 < n {
             let next = input[i + 1]
             if next == 'n' {
                 out.push_byte('\n')
@@ -730,7 +739,7 @@ pub fn run_unescape_unicode(input: [u8]) -> Vec<u8> fails { OpError } {
                 let .Some(u1) = read_hex4(input, i + 2) else {
                     fail OpError { message: "invalid \\uXXXX escape at offset $i" }
                 }
-                if u1 >= 0xd800 && u1 <= 0xdbff && i + 12 <= input.len() && input[i + 6] == '\\' && input[i + 7] == 'u' {
+                if u1 >= 0xd800 && u1 <= 0xdbff && i + 12 <= n && input[i + 6] == '\\' && input[i + 7] == 'u' {
                     let .Some(u2) = read_hex4(input, i + 8) else {
                         fail OpError { message: "invalid low surrogate escape at offset ${i + 6}" }
                     }
