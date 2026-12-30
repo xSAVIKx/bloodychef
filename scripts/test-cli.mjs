@@ -284,6 +284,81 @@ try {
 
   const helpBad = bchef(["help", "definitely_not_an_op"]);
   assert.notEqual(helpBad.status, 0);
+
+  // 8. Streamed CLI ops parity (multi-chunk > 256 KiB vs core bake)
+  const chunkLine = Buffer.from("Hello BloodyChef 0123456789! Quick brown fox\t\r\njumps.\n");
+  const repeats = Math.ceil((300 * 1024) / chunkLine.length);
+  const bigText = Buffer.concat(Array.from({ length: repeats }, () => chunkLine)).subarray(0, 300 * 1024);
+  const bigFile = path.join(tmp, "stream_300k.bin");
+  fs.writeFileSync(bigFile, bigText);
+
+  const streamOps = [
+    ["checksum", "alg=fnv1a64"],
+    ["checksum", "alg=xxh64"],
+    ["rot13"],
+    ["change_case", "mode=upper"],
+    ["change_case", "mode=swap"],
+    ["bit_shift", "mode=rol", "amount=3"],
+    ["count_stats"],
+    ["to_binary", "delimiter=space"],
+    ["to_binary", "delimiter=none"],
+    ["hex_dump", "width=16"],
+    ["hex_dump", "width=32"],
+  ];
+  for (const args of streamOps) {
+    const streamed = bchef([...args, "-i", bigFile]);
+    assert.equal(streamed.status, 0, `streamed ${args.join(" ")} failed`);
+    const baked = bchef(["bake", args.join(" "), "-i", bigFile]);
+    assert.equal(baked.status, 0, `bake ${args.join(" ")} failed`);
+    assert.ok(streamed.stdout.equals(baked.stdout), `stream==bake mismatch for ${args.join(" ")}`);
+  }
+
+  // from_binary round-trip across >256 KiB (from 36 KiB raw -> ~324 KiB spaced binary)
+  const binRaw = crypto.randomBytes(36 * 1024);
+  const binSpaced = bchef(["to_binary", "delimiter=space"], binRaw);
+  assert.equal(binSpaced.status, 0);
+  const binSpFile = path.join(tmp, "stream_bin.txt");
+  fs.writeFileSync(binSpFile, binSpaced.stdout);
+  const fbStream = bchef(["from_binary", "-i", binSpFile]);
+  assert.equal(fbStream.status, 0);
+  assert.ok(fbStream.stdout.equals(binRaw), "from_binary >256 KiB mismatch");
+
+  // from_hex with 0x split across exact offset 262143/262144
+  const hexPrefix = Buffer.from("0xDE:0Xad, be-ef\t\r\n");
+  const hexPadLen = 262143 - hexPrefix.length;
+  const hexMixed = Buffer.concat([
+    hexPrefix,
+    Buffer.from("ab".repeat(hexPadLen / 2)),
+    Buffer.from("0xCA:0XFE-01,02\n0x00"),
+  ]);
+  assert.equal(hexMixed.subarray(262143, 262145).toString(), "0x");
+  const hexFile = path.join(tmp, "stream_hex_bnd.txt");
+  fs.writeFileSync(hexFile, hexMixed);
+  const fhStream = bchef(["from_hex", "-i", hexFile]);
+  const fhBake = bchef(["bake", "from_hex", "-i", hexFile]);
+  assert.equal(fhStream.status, 0);
+  assert.equal(fhBake.status, 0);
+  assert.ok(fhStream.stdout.equals(fhBake.stdout), "from_hex boundary 0x split mismatch");
+
+  // from_base64 & from_base32 MIME-wrapped (76-char lines) > 256 KiB
+  const b64Raw = crypto.randomBytes(210 * 1024);
+  const b64Mime = b64Raw.toString("base64").replace(/.{76}/g, "$&\n") + "\n";
+  const b64File = path.join(tmp, "stream_b64_mime.txt");
+  fs.writeFileSync(b64File, b64Mime);
+  const fb64Stream = bchef(["from_base64", "-i", b64File]);
+  assert.equal(fb64Stream.status, 0);
+  assert.ok(fb64Stream.stdout.equals(b64Raw), "from_base64 MIME >256 KiB mismatch");
+
+  const b32RawFile = path.join(tmp, "stream_b32_raw.bin");
+  fs.writeFileSync(b32RawFile, crypto.randomBytes(170 * 1024));
+  const b32Got = bchef(["to_base32", "-i", b32RawFile]);
+  assert.equal(b32Got.status, 0);
+  const b32Mime = b32Got.stdout.toString().replace(/.{76}/g, "$&\n") + "\n";
+  const b32File = path.join(tmp, "stream_b32_mime.txt");
+  fs.writeFileSync(b32File, b32Mime);
+  const fb32Stream = bchef(["from_base32", "-i", b32File]);
+  assert.equal(fb32Stream.status, 0);
+  assert.ok(fb32Stream.stdout.equals(fs.readFileSync(b32RawFile)), "from_base32 MIME >256 KiB mismatch");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
