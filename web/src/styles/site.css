@@ -1419,9 +1419,49 @@ a.feature-card:hover .card-cta {
 }
 
 .op-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding-block-start: 0.35rem;
   margin-block-start: 0.15rem;
   border-block-start: 1px solid var(--border-subtle);
+}
+
+.op-card {
+  scroll-margin-top: 5rem;
+}
+
+.op-copy-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 0.22rem 0.5rem;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 140ms var(--ease-out), border-color 140ms var(--ease-out), background 140ms var(--ease-out);
+}
+
+.op-copy-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.op-copy-btn[data-copied="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+@media (pointer: coarse) {
+  .op-copy-btn {
+    min-block-size: 44px;
+    padding-inline: 0.75rem;
+  }
 }
 
 .op-card-link {

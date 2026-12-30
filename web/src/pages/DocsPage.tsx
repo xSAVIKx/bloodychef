@@ -12,6 +12,17 @@ function tryOpHref(opId: string): string {
 export function DocsPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("All");
+  const [copiedOp, setCopiedOp] = useState<string | null>(null);
+
+  async function copyCli(opId: string) {
+    try {
+      await navigator.clipboard.writeText(`bchef ${opId}`);
+      setCopiedOp(opId);
+      setTimeout(() => setCopiedOp((prev) => (prev === opId ? null : prev)), 1500);
+    } catch {
+      // ignore clipboard errors in restricted contexts
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -204,7 +215,7 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
 
               <div class="ops-grid">
                 {filtered.map((op) => (
-                  <article class="op-card" key={op.id}>
+                  <article class="op-card" key={op.id} id={`op-${op.id}`}>
                     <div class="op-card-head">
                       <strong>{op.name}</strong>
                       <span class="op-card-cat">{op.category}</span>
@@ -215,10 +226,22 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
                       <a class="text-link op-card-link" href={tryOpHref(op.id)}>
                         Try in Workbench →
                       </a>
+                      <button
+                        type="button"
+                        class="op-copy-btn"
+                        data-copied={copiedOp === op.id ? "true" : undefined}
+                        aria-label={`Copy CLI command bchef ${op.id}`}
+                        onClick={() => void copyCli(op.id)}
+                      >
+                        {copiedOp === op.id ? "Copied ✓" : "Copy CLI"}
+                      </button>
                     </div>
                   </article>
                 ))}
               </div>
+              <span class="sr-only" role="status" aria-live="polite">
+                {copiedOp ? `Copied bchef ${copiedOp} to clipboard` : ""}
+              </span>
             </section>
           </div>
         </div>
