@@ -103,4 +103,50 @@ describe("cyberchef recipe interop", () => {
     expect(res.unmapped).toEqual(["Mystery Op"]);
     expect(res.input).toBe("Hello");
   });
+
+  test("round-trips BloodyChef JSON and omits empty/disabled args in CLI pipeline", () => {
+    const steps = [
+      { uid: "1", op: "brotli_compress", enabled: true, args: [{ key: "quality", value: "4" }] },
+      { uid: "2", op: "zstd_compress", enabled: true, args: [] },
+      { uid: "3", op: "find_replace", enabled: true, args: [{ key: "find", value: "foo" }, { key: "replace", value: "" }] },
+      { uid: "4", op: "lz4_compress", enabled: false, breakpoint: true, args: [] },
+    ];
+    const exported = JSON.stringify({ version: 1, steps: steps.map(({ uid: _u, ...rest }) => rest) });
+    const reimported = importRecipeJson(exported, OPS_CATALOG);
+    expect(reimported.unmapped).toEqual([]);
+    expect(reimported.steps.map((s) => s.op)).toEqual([
+      "brotli_compress",
+      "zstd_compress",
+      "find_replace",
+      "lz4_compress",
+    ]);
+    expect(reimported.steps[3].enabled).toBe(false);
+    expect(reimported.steps[3].breakpoint).toBe(true);
+    expect(toCliPipeline(steps)).toBe(
+      "brotli_compress quality=4 | zstd_compress | find_replace find=foo",
+    );
+  });
+
+  test("maps compression and structured-format ops through CyberChef JSON export/import", () => {
+    const targetOps = [
+      "brotli_compress",
+      "brotli_decompress",
+      "zstd_compress",
+      "zstd_decompress",
+      "lz4_compress",
+      "lz4_decompress",
+      "snappy_compress",
+      "snappy_decompress",
+      "xz_compress",
+      "xz_decompress",
+      "yaml_to_json",
+      "toml_to_json",
+      "csv_to_json",
+    ];
+    const steps = targetOps.map((op, i) => ({ uid: String(i), op, enabled: true, args: [] }));
+    const ccJson = exportCyberChefJson(steps);
+    const back = importRecipeJson(ccJson, OPS_CATALOG);
+    expect(back.unmapped).toEqual([]);
+    expect(back.steps.map((s) => s.op)).toEqual(targetOps);
+  });
 });
