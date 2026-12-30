@@ -37,8 +37,10 @@ Each installs `bchef` plus standalone single-op binaries (`bchef-b64`, `bchef-ha
 ### Build & use native CLI (`bchef`)
 ```sh
 blood build bloodychef.cli.main --release -o dist/bchef
+./dist/bchef --version
 ./dist/bchef list
 ./dist/bchef list --category Hashing
+./dist/bchef help from_base64
 echo -n "Hello, World!" | ./dist/bchef to-base64
 echo -n "Hello, World!" | ./dist/bchef blake3
 echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef bake --trace "gzip | to_base64"
@@ -73,7 +75,7 @@ Multi-OS CI (`.github/workflows/ci.yml`) and cross-platform benchmarks (`.github
 
 | Artifact | Raw | Gzipped |
 |---|---|---|
-| `dist/bloodychef.wasm` (0 imports, 102 ops, 21 pure packages) | `4,906,261 B` (4.68 MiB) | `1,767,243 B` (1.69 MiB) |
+| `dist/bloodychef.wasm` (0 imports, 102 ops, 21 pure packages) | `4,908,244 B` (4.68 MiB) | `1,768,788 B` (1.69 MiB) |
 | `dist/bchef` (native Linux x86-64 `--opt 3 --lto full`) | `5.1 MiB` | — |
 | `dist/bchef-b64` (standalone Base64 tool) | `183 KiB` | — |
 | `dist/bchef-json` (standalone JSON tool) | `205 KiB` | — |
@@ -118,81 +120,88 @@ Multi-OS CI (`.github/workflows/ci.yml`) and cross-platform benchmarks (`.github
 | Peak RSS (4 MiB Base64) | `bchef`: `11.30 MiB` / `bchef-b64`: `11.73 MiB` | `base64 -w0`: `11.73 MiB` | Streaming 192 KiB chunks |
 | Peak RSS (~2 MiB JSON) | `bchef json-minify`: `11.73 MiB` | `jq -c .`: `23.36 MiB` | **2× lower** RSS than `jq` |
 | Peak RSS (32 MiB Base64) | `bchef`: `11.73 MiB` | `base64 -w0`: `11.73 MiB` | Dropped from `77.43 MiB` (O(1) RSS) |
+| Peak RSS (8 MiB To Binary) | `bchef`: `11.26 MiB` (`170.4 ms`) | pre-stream: `155.00 MiB` (`338.5 ms`) | **`13.77×` lower RSS**, **`1.99×` faster** |
+| Peak RSS (64 MiB From Hex) | `bchef`: `11.12 MiB` (`269.9 ms`) | pre-stream: `98.95 MiB` (`281.4 ms`) | **`8.90×` lower RSS**, **`1.04×` faster** |
+| Peak RSS (32 MiB From Base64 MIME) | `bchef`: `11.16 MiB` (`119.3 ms`) | pre-stream: `91.57 MiB` (`159.1 ms`) | **`8.21×` lower RSS**, **`1.33×` faster** |
+| Peak RSS (8 MiB Hex Dump `w=16`) | `bchef`: `11.13 MiB` (`79.3 ms`) | pre-stream: `90.13 MiB` (`157.2 ms`) | **`8.10×` lower RSS**, **`1.98×` faster** |
+| Peak RSS (32 MiB From Base32 MIME) | `bchef`: `11.13 MiB` (`116.8 ms`) | pre-stream: `87.52 MiB` (`148.6 ms`) | **`7.86×` lower RSS**, **`1.27×` faster** |
 | Base64 Encode (32 MiB) | `8.3 ms ± 0.8 ms` | `base64 -w0`: `31.1 ms ± 0.5 ms` | **`bchef` (`3.75×`)** |
 | SHA-256 (32 MiB) | `87.6 ms ± 2.9 ms` | `sha256sum`: `83.9 ms ± 1.2 ms` | `sha256sum` (`1.04×`) |
 | Gunzip (32 MiB) | `5.1 ms ± 0.1 ms` | `gzip -dc`: `91.7 ms ± 2.9 ms` | **`bchef` (`18.00×`)** |
 
+*Newly streamed O(1)-memory CLI ops:* `checksum` (`fnv1a64`, `xxh64`), `rot13`, `change_case` (`upper`/`lower`/`swap`), `bit_shift`, `from_hex`, `count_stats`, `from_base64`, `from_base32`, `from_binary`, `to_binary`, and `hex_dump` — all verified with multi-chunk (`>256 KiB`) parity tests in `scripts/test-cli.mjs`.
+
 ## Cross-Platform & Rust Alternatives (GitHub Runners)
 
-Measured with [`scripts/bench-cross.mjs`](scripts/bench-cross.mjs) (`hyperfine 2.0.0`, Blood `v0.0.26`, `--opt 3 --lto full`, GitHub Actions run `52624382328`) against **Rust** (`uutils/coreutils 0.13.0`, `jaq 3.2.0`, `b3sum 1.8.9`, `ripgrep`) and **GNU/C** tools.
+Measured with [`scripts/bench-cross.mjs`](scripts/bench-cross.mjs) (`hyperfine 2.0.0`, Blood `v0.0.26`, `--opt 3 --lto full`, GitHub Actions run `52697951090`) against **Rust** (`uutils/coreutils 0.13.0`, `jaq 3.2.0`, `b3sum 1.8.9`, `ripgrep`) and **GNU/C** tools.
 
-### Ubuntu Linux (`x86_64`, Intel Xeon 6973P-C, 4 cores)
+### Ubuntu Linux (`x86_64`, AMD EPYC 7763, 4 cores)
 
 | Workload | `bchef` (Blood) | Rust Alternative | C / OS Alternative | vs Rust | vs C / OS |
 |---|---:|---:|---:|---:|---:|
-| Base64 Encode (4 MiB) | `1.06 ms` (`bchef-b64`: `1.03 ms`) | uutils base64: `1.87 ms` | GNU base64: `2.60 ms` | **1.76× faster** | **2.44× faster** |
-| Base64 Decode (4 MiB) | `5.56 ms` | uutils base64 -d: `8.80 ms` | GNU base64 -d: `14.90 ms` | **1.58× faster** | **2.68× faster** |
-| Base32 Encode (4 MiB) | `1.18 ms` | uutils base32: `3.44 ms` | GNU base32: `29.00 ms` | **2.93× faster** | **24.68× faster** |
-| SHA-256 (4 MiB) | `3.32 ms` (`bchef-hash`: `3.24 ms`) | uutils sha256sum: `3.58 ms` | GNU sha256sum: `4.31 ms` | **1.08× faster** | **1.30× faster** |
-| SHA-1 (4 MiB) | `3.11 ms` | uutils sha1sum: `3.34 ms` | GNU sha1sum: `4.08 ms` | **1.08× faster** | **1.31× faster** |
-| SHA-512 (4 MiB) | `6.91 ms` | uutils sha512sum: `7.57 ms` | GNU sha512sum: `8.19 ms` | **1.10× faster** | **1.19× faster** |
-| MD5 (4 MiB) | `6.83 ms` | uutils md5sum: `6.85 ms` | GNU md5sum: `7.81 ms` | **1.00× faster** | **1.14× faster** |
-| BLAKE2b (4 MiB) | `4.05 ms` | uutils b2sum: `4.34 ms` | GNU b2sum: `4.93 ms` | **1.07× faster** | **1.22× faster** |
-| BLAKE3 (4 MiB) | `1.96 ms` (`bchef-hash`: `1.88 ms`) | b3sum (1T): `1.15 ms` / (MT): `1.06 ms` | — | 1.70× slower | — |
-| JSON Minify (~2 MiB) | `7.27 ms` (`bchef-json`: `7.05 ms`) | jaq -c .: `38.83 ms` | jq -c .: `59.70 ms` | **5.34× faster** | **8.21× faster** |
-| Regex Match (4 MiB) | `4.62 ms` | rg -o: `14.44 ms` | — | **3.12× faster** | — |
-| Hex Dump (1 MiB) | `4.04 ms` | uutils od: `190.15 ms` | GNU od: `97.76 ms` | **47.04× faster** | **24.18× faster** |
-| Gzip -6 Compress (4 MiB) | `7.89 ms` (`bchef-gz -6`: `7.67 ms`) | — | gzip -6: `5.65 ms` | — | 1.40× slower |
-| Gunzip Decompress (4 MiB) | `1.62 ms` (`bchef-gz -d`: `1.59 ms`) | — | gzip -dc: `2.19 ms` | — | **1.35× faster** |
-| Zstd Compress (4 MiB) | `1.54 ms` | — | zstd -c: `4.12 ms` | — | **2.67× faster** |
-| Zstd Decompress (4 MiB) | `1.66 ms` | — | zstd -dc: `2.30 ms` | — | **1.38× faster** |
-| Base64 Encode (32 MiB) | `4.57 ms` | uutils base64: `9.71 ms` | GNU base64: `11.44 ms` | **2.12× faster** | **2.50× faster** |
-| Gunzip Decompress (32 MiB) | `8.34 ms` | — | gzip -dc: `13.87 ms` | — | **1.66× faster** |
+| Base64 Encode (4 MiB) | `1.38 ms` (`bchef-b64`: `1.27 ms`) | uutils base64: `2.99 ms` | GNU base64: `4.46 ms` | **2.16× faster** | **3.23× faster** |
+| Base64 Decode (4 MiB) | `5.39 ms` | uutils base64 -d: `15.07 ms` | GNU base64 -d: `26.51 ms` | **2.79× faster** | **4.92× faster** |
+| Base32 Encode (4 MiB) | `1.36 ms` | uutils base32: `4.79 ms` | GNU base32: `43.60 ms` | **3.52× faster** | **32.08× faster** |
+| SHA-256 (4 MiB) | `3.68 ms` (`bchef-hash`: `3.59 ms`) | uutils sha256sum: `4.03 ms` | GNU sha256sum: `5.14 ms` | **1.09× faster** | **1.40× faster** |
+| SHA-1 (4 MiB) | `3.55 ms` | uutils sha1sum: `3.84 ms` | GNU sha1sum: `4.97 ms` | **1.08× faster** | **1.40× faster** |
+| SHA-512 (4 MiB) | `7.55 ms` | uutils sha512sum: `9.35 ms` | GNU sha512sum: `10.54 ms` | **1.24× faster** | **1.39× faster** |
+| MD5 (4 MiB) | `9.40 ms` | uutils md5sum: `8.76 ms` | GNU md5sum: `10.14 ms` | 1.07× slower | **1.08× faster** |
+| BLAKE2b (4 MiB) | `5.48 ms` | uutils b2sum: `5.59 ms` | GNU b2sum: `6.69 ms` | **1.02× faster** | **1.22× faster** |
+| BLAKE3 (4 MiB) | `2.19 ms` (`bchef-hash`: `2.12 ms`) | b3sum (1T): `1.69 ms` / (MT): `1.33 ms` | — | 1.30× slower | — |
+| JSON Minify (~2 MiB) | `9.29 ms` (`bchef-json`: `9.22 ms`) | jaq -c .: `50.39 ms` | jq -c .: `96.12 ms` | **5.42× faster** | **10.35× faster** |
+| Regex Match (4 MiB) | `7.23 ms` | rg -o: `22.76 ms` | — | **3.15× faster** | — |
+| Hex Dump (1 MiB) | `3.69 ms` | uutils od: `170.48 ms` | GNU od: `163.96 ms` | **46.22× faster** | **44.46× faster** |
+| Gzip -6 Compress (4 MiB) | `13.32 ms` (`bchef-gz -6`: `13.28 ms`) | — | gzip -6: `9.67 ms` | — | 1.38× slower |
+| Gunzip Decompress (4 MiB) | `2.39 ms` (`bchef-gz -d`: `2.34 ms`) | — | gzip -dc: `2.93 ms` | — | **1.22× faster** |
+| Zstd Compress (4 MiB) | `2.11 ms` | — | zstd -c: `6.44 ms` | — | **3.06× faster** |
+| Zstd Decompress (4 MiB) | `2.43 ms` | — | zstd -dc: `3.61 ms` | — | **1.48× faster** |
+| Base64 Encode (32 MiB) | `5.21 ms` | uutils base64: `16.67 ms` | GNU base64: `20.27 ms` | **3.20× faster** | **3.89× faster** |
+| Gunzip Decompress (32 MiB) | `12.76 ms` | — | gzip -dc: `18.69 ms` | — | **1.46× faster** |
 
 ### macOS (`arm64`, Apple M1 Virtual, 3 cores)
 
 | Workload | `bchef` (Blood) | Rust Alternative | C / OS Alternative | vs Rust | vs C / OS |
 |---|---:|---:|---:|---:|---:|
-| Base64 Encode (4 MiB) | `1.68 ms` (`bchef-b64`: `1.10 ms`) | uutils base64: `14.78 ms` | — | **8.82× faster** | — |
-| Base64 Decode (4 MiB) | `7.95 ms` | uutils base64 -d: `22.77 ms` | — | **2.86× faster** | — |
-| Base32 Encode (4 MiB) | `7.83 ms` | uutils base32: `16.99 ms` | — | **2.17× faster** | — |
-| SHA-256 (4 MiB) | `5.93 ms` (`bchef-hash`: `12.56 ms`) | uutils sha256sum: `10.77 ms` | GNU sha256sum: `6.80 ms` | **1.82× faster** | **1.15× faster** |
-| SHA-1 (4 MiB) | `7.20 ms` | uutils sha1sum: `15.85 ms` | GNU sha1sum: `5.38 ms` | **2.20× faster** | 1.34× slower |
-| SHA-512 (4 MiB) | `24.38 ms` | uutils sha512sum: `9.06 ms` | GNU sha512sum: `17.88 ms` | 2.69× slower | 1.36× slower |
-| MD5 (4 MiB) | `10.12 ms` | uutils md5sum: `13.00 ms` | GNU md5sum: `11.98 ms` | **1.28× faster** | **1.18× faster** |
-| BLAKE2b (4 MiB) | `22.90 ms` | uutils b2sum: `8.59 ms` | — | 2.67× slower | — |
-| BLAKE3 (4 MiB) | `5.90 ms` (`bchef-hash`: `4.65 ms`) | b3sum (1T): `5.57 ms` / (MT): `3.57 ms` | — | 1.06× slower | — |
-| JSON Minify (~2 MiB) | `11.31 ms` (`bchef-json`: `12.58 ms`) | jaq -c .: `55.04 ms` | jq -c .: `128.82 ms` | **4.87× faster** | **11.39× faster** |
-| Regex Match (4 MiB) | `10.54 ms` | rg -o: `19.78 ms` | — | **1.88× faster** | — |
-| Hex Dump (1 MiB) | `5.61 ms` | uutils od: `158.56 ms` | GNU od: `115.19 ms` | **28.28× faster** | **20.55× faster** |
-| Gzip -6 Compress (4 MiB) | `12.67 ms` (`bchef-gz -6`: `16.26 ms`) | — | gzip -6: `14.43 ms` | — | **1.14× faster** |
-| Gunzip Decompress (4 MiB) | `3.10 ms` (`bchef-gz -d`: `2.29 ms`) | — | gzip -dc: `2.22 ms` | — | 1.40× slower |
-| Zstd Compress (4 MiB) | `4.08 ms` | — | zstd -c: `7.70 ms` | — | **1.89× faster** |
-| Zstd Decompress (4 MiB) | `5.72 ms` | — | zstd -dc: `7.31 ms` | — | **1.28× faster** |
-| Base64 Encode (32 MiB) | `9.53 ms` | uutils base64: `31.85 ms` | — | **3.34× faster** | — |
-| Gunzip Decompress (32 MiB) | `7.07 ms` | — | gzip -dc: `6.83 ms` | — | 1.04× slower |
+| Base64 Encode (4 MiB) | `4.56 ms` (`bchef-b64`: `7.37 ms`) | uutils base64: `5.15 ms` | — | **1.13× faster** | — |
+| Base64 Decode (4 MiB) | `9.70 ms` | uutils base64 -d: `26.64 ms` | — | **2.75× faster** | — |
+| Base32 Encode (4 MiB) | `1.60 ms` | uutils base32: `7.30 ms` | — | **4.57× faster** | — |
+| SHA-256 (4 MiB) | `5.03 ms` (`bchef-hash`: `2.75 ms`) | uutils sha256sum: `6.52 ms` | GNU sha256sum: `7.44 ms` | **1.30× faster** | **1.48× faster** |
+| SHA-1 (4 MiB) | `8.91 ms` | uutils sha1sum: `7.42 ms` | GNU sha1sum: `4.99 ms` | 1.20× slower | 1.79× slower |
+| SHA-512 (4 MiB) | `5.98 ms` | uutils sha512sum: `11.84 ms` | GNU sha512sum: `8.66 ms` | **1.98× faster** | **1.45× faster** |
+| MD5 (4 MiB) | `13.36 ms` | uutils md5sum: `18.05 ms` | GNU md5sum: `14.26 ms` | **1.35× faster** | **1.07× faster** |
+| BLAKE2b (4 MiB) | `16.61 ms` | uutils b2sum: `15.75 ms` | — | 1.05× slower | — |
+| BLAKE3 (4 MiB) | `8.49 ms` (`bchef-hash`: `3.90 ms`) | b3sum (1T): `3.67 ms` / (MT): `5.87 ms` | — | 2.32× slower | — |
+| JSON Minify (~2 MiB) | `14.60 ms` (`bchef-json`: `15.26 ms`) | jaq -c .: `50.31 ms` | jq -c .: `168.58 ms` | **3.44× faster** | **11.54× faster** |
+| Regex Match (4 MiB) | `5.23 ms` | rg -o: `17.29 ms` | — | **3.31× faster** | — |
+| Hex Dump (1 MiB) | `6.00 ms` | uutils od: `190.87 ms` | GNU od: `126.07 ms` | **31.79× faster** | **20.99× faster** |
+| Gzip -6 Compress (4 MiB) | `17.73 ms` (`bchef-gz -6`: `16.22 ms`) | — | gzip -6: `17.44 ms` | — | 1.02× slower |
+| Gunzip Decompress (4 MiB) | `4.50 ms` (`bchef-gz -d`: `3.73 ms`) | — | gzip -dc: `3.13 ms` | — | 1.44× slower |
+| Zstd Compress (4 MiB) | `3.39 ms` | — | zstd -c: `5.91 ms` | — | **1.74× faster** |
+| Zstd Decompress (4 MiB) | `3.64 ms` | — | zstd -dc: `5.61 ms` | — | **1.54× faster** |
+| Base64 Encode (32 MiB) | `8.97 ms` | uutils base64: `23.45 ms` | — | **2.61× faster** | — |
+| Gunzip Decompress (32 MiB) | `6.12 ms` | — | gzip -dc: `8.77 ms` | — | **1.43× faster** |
 
-*Note:* Virtual macOS arm64 runners show mild run-to-run variance on short (<10 ms) process runs; standalone binaries like `bchef-b64` (`1.10 ms`) and `bchef-hash` BLAKE3 (`4.65 ms`) minimize Mach-O startup overhead.
+*Note:* Virtual macOS arm64 runners show mild run-to-run variance on short (<10 ms) process runs; standalone binaries like `bchef-hash` SHA-256 (`2.75 ms`) and BLAKE3 (`3.90 ms`) minimize Mach-O startup overhead.
 
-### Windows (`x86_64`, AMD EPYC 7763, 4 cores)
+### Windows (`x86_64`, AMD EPYC 9V45, 4 cores)
 
 | Workload | `bchef.exe` (Blood) | Rust Alternative | C / OS Alternative | vs Rust | vs C / OS |
 |---|---:|---:|---:|---:|---:|
-| Base64 Encode (4 MiB) | `8.83 ms` (`bchef-b64`: `8.47 ms`) | uutils base64: `18.87 ms` | — | **2.14× faster** | — |
-| Base64 Decode (4 MiB) | `14.28 ms` | uutils base64 -d: `34.11 ms` | — | **2.39× faster** | — |
-| Base32 Encode (4 MiB) | `9.01 ms` | uutils base32: `20.90 ms` | — | **2.32× faster** | — |
-| SHA-256 (4 MiB) | `10.85 ms` (`bchef-hash`: `11.10 ms`) | uutils sha256sum: `18.51 ms` | — | **1.71× faster** | — |
-| SHA-1 (4 MiB) | `10.32 ms` | uutils sha1sum: `18.14 ms` | — | **1.76× faster** | — |
-| SHA-512 (4 MiB) | `15.05 ms` | uutils sha512sum: `23.47 ms` | — | **1.56× faster** | — |
-| MD5 (4 MiB) | `15.70 ms` | uutils md5sum: `22.03 ms` | — | **1.40× faster** | — |
-| BLAKE2b (4 MiB) | `13.32 ms` | uutils b2sum: `20.48 ms` | — | **1.54× faster** | — |
-| BLAKE3 (4 MiB) | `9.70 ms` (`bchef-hash`: `9.36 ms`) | b3sum (1T): `11.82 ms` / (MT): `11.16 ms` | — | **1.22× faster** | — |
-| JSON Minify (~2 MiB) | `16.43 ms` (`bchef-json`: `16.55 ms`) | jaq -c .: `73.20 ms` | jq -c .: `1770.20 ms` | **4.46× faster** | **107.77× faster** |
-| Regex Match (4 MiB) | `14.40 ms` | rg -o: `65.82 ms` | — | **4.57× faster** | — |
-| Hex Dump (1 MiB) | `11.75 ms` | uutils od: `280.26 ms` | — | **23.85× faster** | — |
-| Gzip -6 Compress (4 MiB) | `19.27 ms` (`bchef-gz -6`: `19.42 ms`) | — | — | — | — |
-| Gunzip Decompress (4 MiB) | `10.75 ms` (`bchef-gz -d`: `9.05 ms`) | — | — | — | — |
-| Base64 Encode (32 MiB) | `15.27 ms` | uutils base64: `47.78 ms` | — | **3.13× faster** | — |
+| Base64 Encode (4 MiB) | `6.97 ms` (`bchef-b64`: `7.87 ms`) | uutils base64: `15.41 ms` | — | **2.21× faster** | — |
+| Base64 Decode (4 MiB) | `10.31 ms` | uutils base64 -d: `23.99 ms` | — | **2.33× faster** | — |
+| Base32 Encode (4 MiB) | `7.36 ms` | uutils base32: `15.09 ms` | — | **2.05× faster** | — |
+| SHA-256 (4 MiB) | `10.55 ms` (`bchef-hash`: `10.92 ms`) | uutils sha256sum: `16.73 ms` | — | **1.59× faster** | — |
+| SHA-1 (4 MiB) | `9.86 ms` | uutils sha1sum: `15.62 ms` | — | **1.58× faster** | — |
+| SHA-512 (4 MiB) | `10.92 ms` | uutils sha512sum: `15.62 ms` | — | **1.43× faster** | — |
+| MD5 (4 MiB) | `11.66 ms` | uutils md5sum: `16.68 ms` | — | **1.43× faster** | — |
+| BLAKE2b (4 MiB) | `11.35 ms` | uutils b2sum: `18.74 ms` | — | **1.65× faster** | — |
+| BLAKE3 (4 MiB) | `7.14 ms` (`bchef-hash`: `7.40 ms`) | b3sum (1T): `8.77 ms` / (MT): `8.36 ms` | — | **1.23× faster** | — |
+| JSON Minify (~2 MiB) | `10.55 ms` (`bchef-json`: `12.17 ms`) | jaq -c .: `126.90 ms` | jq -c .: `1036.16 ms` | **12.03× faster** | **98.25× faster** |
+| Regex Match (4 MiB) | `10.69 ms` | rg -o: `46.05 ms` | — | **4.31× faster** | — |
+| Hex Dump (1 MiB) | `6.87 ms` | uutils od: `163.68 ms` | — | **23.82× faster** | — |
+| Gzip -6 Compress (4 MiB) | `11.33 ms` (`bchef-gz -6`: `10.69 ms`) | — | — | — | — |
+| Gunzip Decompress (4 MiB) | `6.09 ms` (`bchef-gz -d`: `5.91 ms`) | — | — | — | — |
+| Base64 Encode (32 MiB) | `11.89 ms` | uutils base64: `30.89 ms` | — | **2.60× faster** | — |
 
 ## BloodyChef Native vs Blood WASM vs CyberChef JS (`v11.7.0`)
 
@@ -243,7 +252,7 @@ Measured inside the built-in `BenchDialog` (1 warmup + median of 5 runs, include
 
 ## Key Web UI Features
 - **Mobile-first layout:** Bottom tab bar (`Input`, `Recipe`, `Output`), 44×44px touch targets (`@media (pointer: coarse)`), `100dvh`, `safe-area-inset-*`, bottom-sheet native `<dialog>` picker (centered command palette on desktop).
-- **CyberChef interop:** Import/export BloodyChef JSON, CyberChef JSON arrays (flags unsupported ops), CyberChef `#recipe=` URL fragments (auto-imported on load), and `bchef bake "..."` CLI pipelines.
-- **Debugging, highlighting & previews:** Per-step breakpoints, click-to-inspect intermediate outputs, XSS-safe syntax highlighting for JSON and HTML/SVG/XML, sandboxed HTML/SVG `Preview` tab (`<iframe sandbox="">`), Hex dump, Trace table, and smart MIME-based downloads.
+- **CyberChef interop:** Full **102/102** op mapping for BloodyChef JSON, CyberChef JSON arrays (unknown third-party ops flagged clearly), CyberChef `#recipe=` URL fragments (auto-imported on load), and `bchef bake "..."` CLI pipelines.
+- **Debugging, highlighting & previews:** Duplicate step button, live wall-clock bake duration, per-step breakpoints, click-to-inspect intermediate outputs, XSS-safe syntax highlighting for JSON and HTML/SVG/XML, sandboxed HTML/SVG `Preview` tab (`<iframe sandbox="">`), Hex dump, Trace table, and smart MIME-based downloads.
 - **Offline PWA & Device Benchmark:** Service Worker caches the app shell + WASM offline; built-in head-to-head WASM vs Browser JS/Web APIs benchmark modal (1 MiB workloads).
 - **Customizable:** System/Light/Dark theme (`<meta name="color-scheme">` + `light-dark()`), Auto/Tabs/Split layout, Comfortable/Compact density, font size, word wrap, auto-bake, favorite ops.

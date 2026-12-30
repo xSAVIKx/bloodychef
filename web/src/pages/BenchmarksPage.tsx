@@ -155,15 +155,15 @@ export function BenchmarksPage() {
             <span class="metric-label">To Hex vs CyberChef JS</span>
           </div>
           <div class="metric-card">
-            <span class="metric-value">47.0×</span>
+            <span class="metric-value">46.2×</span>
             <span class="metric-label">Hex Dump vs Rust uutils od</span>
           </div>
           <div class="metric-card">
-            <span class="metric-value">5.34×</span>
+            <span class="metric-value">5.42×</span>
             <span class="metric-label">JSON Minify vs Rust jaq</span>
           </div>
           <div class="metric-card">
-            <span class="metric-value">3.12×</span>
+            <span class="metric-value">3.15×</span>
             <span class="metric-label">Regex Match vs ripgrep</span>
           </div>
           <div class="metric-card">
@@ -293,7 +293,7 @@ export function BenchmarksPage() {
                 rows={MACOS_ROWS}
                 label="macOS arm64 cross-platform Rust and GNU benchmarks"
                 meta={MACOS_META}
-                note="Virtual macOS arm64 runners show mild run-to-run variance on short (<10 ms) process runs; standalone binaries like bchef-b64 (1.10 ms) and bchef-hash BLAKE3 (4.65 ms) minimize Mach-O startup overhead."
+                note="Virtual macOS arm64 runners show mild run-to-run variance on short (<10 ms) process runs; standalone binaries like bchef-hash SHA-256 (2.75 ms) and BLAKE3 (3.90 ms) minimize Mach-O startup overhead."
               />
             )}
 

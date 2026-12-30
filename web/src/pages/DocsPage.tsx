@@ -101,7 +101,9 @@ bun run dev`}
               <CodeBlock
                 label="bchef pipeline examples"
                 code={`./scripts/build-tools.sh        # dist/bchef + bchef-{b64,hash,gz,json}
+./dist/bchef --version
 ./dist/bchef list --category Hashing
+./dist/bchef help from_base64
 echo -n "Hello, World!" | ./dist/bchef to-base64
 echo -n "Hello, World!" | ./dist/bchef blake3
 echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef bake --trace "gzip | to_base64"
@@ -120,7 +122,7 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
                     </tr>
                   </thead>
                   <tbody>
-                    <tr><th scope="row">bloodychef.wasm</th><td class="num-col">4,906,261 B (4.68 MiB)</td><td class="num-col">1,767,243 B (1.69 MiB)</td><td>0 host imports, 102 ops</td></tr>
+                    <tr><th scope="row">bloodychef.wasm</th><td class="num-col">4,908,244 B (4.68 MiB)</td><td class="num-col">1,768,788 B (1.69 MiB)</td><td>0 host imports, 102 ops</td></tr>
                     <tr><th scope="row">bchef</th><td class="num-col">5.1 MiB</td><td class="num-col">—</td><td>Full Linux x86_64 CLI</td></tr>
                     <tr><th scope="row">bchef-b64</th><td class="num-col">183 KiB</td><td class="num-col">—</td><td>Standalone Base64 encode/decode</td></tr>
                     <tr><th scope="row">bchef-json</th><td class="num-col">205 KiB</td><td class="num-col">—</td><td>Standalone JSON minify/pretty</td></tr>
@@ -147,7 +149,7 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
                 <div class="feature-card">
                   <span class="card-meta">Streaming I/O</span>
                   <h3>O(1) Peak RSS</h3>
-                  <p>10 hashes, Base64/Base32/Hex, XOR, Gunzip, and Zstd stream in fixed chunks (~11.7 MiB RSS even on 32 MiB files).</p>
+                  <p>10 hashes, <code>checksum</code> (<code>fnv1a64</code>/<code>xxh64</code>), Base64/Base32/Hex/Binary encode &amp; decode, Hex Dump, XOR, ROT13, Change Case, Bit Shift, Count Stats, Gunzip, and Zstd stream in fixed chunks (~11 MiB RSS, up to 13.8× lower peak memory).</p>
                 </div>
                 <div class="feature-card">
                   <span class="card-meta">Offline PWA</span>
@@ -160,9 +162,10 @@ echo -n '{"a":1,"b":[2,3]}' | ./dist/bchef magic`}
             <section class="section-block" id="interop">
               <h2 class="section-title">CyberChef Interop</h2>
               <p class="section-sub">
-                Import and export BloodyChef JSON, CyberChef JSON arrays (unsupported ops are flagged clearly),
+                Import and export BloodyChef JSON, CyberChef JSON arrays (full <strong>102/102</strong> op mapping with shared arg normalization; unknown third-party ops are flagged clearly),
                 CyberChef <code>#recipe=</code> URL fragments (auto-imported on load), and <code>bchef bake "..."</code> CLI strings.
                 Existing links using <code>/#recipe=...</code> automatically redirect to <code>/app/#recipe=...</code>.
+                In the Workbench you can duplicate any step, view live bake timings, and deep-link directly to any operation below via <code>#op-&lt;id&gt;</code> anchors or its <strong>Copy CLI</strong> button.
               </p>
             </section>
 

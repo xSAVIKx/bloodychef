@@ -42,7 +42,7 @@ const FAQ_ITEMS: Array<{ q: string; a: string }> = [
   },
   {
     q: "How fast is BloodyChef compared to CyberChef JS, Rust, and GNU tools?",
-    a: "In verified 1 MiB benchmarks, Blood WASM runs up to 97.4× faster than CyberChef JS v11.7.0 (To Hex), 84.6× faster (XOR), and 44.7× faster (To Base64). As a native CLI measured with hyperfine 2.0.0 on Linux x64, bchef runs 47.04× faster than Rust uutils od, 5.34× faster than jaq, and 3.12× faster than ripgrep, while keeping O(1) peak RSS at 11.73 MiB on 32 MiB files.",
+    a: "In verified 1 MiB benchmarks, Blood WASM runs up to 97.4× faster than CyberChef JS v11.7.0 (To Hex), 84.6× faster (XOR), and 44.7× faster (To Base64). As a native CLI measured with hyperfine 2.0.0 on Linux x64, bchef runs 46.22× faster than Rust uutils od, 5.42× faster than jaq, and 3.15× faster than ripgrep, while keeping O(1) peak RSS at 11.73 MiB on 32 MiB files.",
   },
   {
     q: "Does BloodyChef work offline and keep my data private?",
@@ -161,7 +161,7 @@ export function HomePage() {
             <span class="metric-label">Peak speedup vs CyberChef JS</span>
           </div>
           <div class="metric-card">
-            <span class="metric-value">47.0×</span>
+            <span class="metric-value">46.2×</span>
             <span class="metric-label">Peak speedup vs Rust uutils od</span>
           </div>
           <div class="metric-card">
