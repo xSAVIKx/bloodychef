@@ -6,9 +6,11 @@ BloodyChef (bchef) — fast data transformation CLI
 
 USAGE:
   bchef list [--category CAT]
+  bchef help [OP]
   bchef bake [--trace] "<pipeline>" [-i FILE] [-o FILE]
   bchef magic [-i FILE]
   bchef <op> [key=value ...] [-i FILE] [-o FILE]
+  bchef --version
 
 EXAMPLES:
   echo -n "Hello, World!" | bchef to-base64
@@ -16,10 +18,11 @@ EXAMPLES:
   bchef bake --trace "from_base64 | gunzip | json_minify" -i payload.txt
   bchef bake "fork | to_base64" -i lines.txt
   bchef list --category Hashing
+  bchef help checksum
   bchef magic -i mystery.bin
 
 CATEGORIES:
-  Encoding, Hashing, Compression, Data Format, Text & Bytes, Crypto (Unaudited), Flow
+  Encoding, Hashing, Compression, Data Format, Text & Bytes, Archive, Media, Crypto (Unaudited), Flow
 """
     std.sys.Stdio.eprintln(text)
 }
@@ -785,6 +788,57 @@ fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     0
 }
 
+fn run_help_op(target: str) -> u8 needs { std.sys.Stdio } {
+    let .Some(op_id) = bloodychef.core.resolve_op_id(target) else {
+        std.sys.Stdio.eprintln("bchef: unknown operation '$target' (run 'bchef list' to see all operations)")
+        return 1
+    }
+    let ops = bloodychef.core.catalog()
+    let i: u64 = 0
+    while i < ops.len() {
+        let op = ops[i]
+        if op.id == op_id {
+            let out = std.bytes.Bytes.new()
+            out.push_str("${op.name} (${op.id})\n")
+            out.push_str("Category: ${op.category}\n")
+            out.push_str("${op.description}\n")
+            if !op.aliases.is_empty() {
+                out.push_str("Aliases: ${std.text.join(op.aliases, ", ")}\n")
+            }
+            if op.args.is_empty() {
+                out.push_str("Args: (none)\n")
+            } else {
+                out.push_str("Args:\n")
+                let j: u64 = 0
+                while j < op.args.len() {
+                    let a = op.args[j]
+                    out.push_str("  ${a.name} (${a.kind}, default='${a.default_val}')")
+                    if !a.options.is_empty() {
+                        out.push_str(" [${std.text.join(a.options, "|")}]")
+                    }
+                    out.push_str(" — ${a.label}\n")
+                    j += 1
+                }
+            }
+            out.push_str("Usage: bchef ${op.id}")
+            if !op.args.is_empty() {
+                out.push_str(" [${op.args[0].name}=${op.args[0].default_val} ...]")
+            }
+            out.push_str(" [-i FILE] [-o FILE]\n")
+            std.sys.Stdio.write_out(out.view_of()) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: write failed: ${std.text.show(e)}")
+                    return 1
+                }
+            }
+            return 0
+        }
+        i += 1
+    }
+    std.sys.Stdio.eprintln("bchef: metadata missing for '$op_id'")
+    1
+}
+
 fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     if args.is_empty() {
@@ -792,7 +846,20 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return 1
     }
     let cmd = args[0]
+    if cmd == "-V" || cmd == "--version" || cmd == "version" {
+        let count = bloodychef.core.catalog().len()
+        std.sys.Stdio.write_out("bchef 0.1.0 ($count ops, pure Blood)\n") catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: write failed: ${std.text.show(e)}")
+                return 1
+            }
+        }
+        return 0
+    }
     if cmd == "-h" || cmd == "--help" || cmd == "help" {
+        if args.len() >= 2 {
+            return run_help_op(args[1])
+        }
         print_help()
         return 0
     }

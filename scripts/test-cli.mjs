@@ -267,6 +267,23 @@ try {
   const mPlain = bchef(["magic"], Buffer.from("Just plain English text."));
   assert.equal(mPlain.status, 0);
   assert.ok(mPlain.stdout.toString().includes("No strong format detected"));
+
+  // 7. --version and help <op>
+  const ver = bchef(["--version"]);
+  assert.equal(ver.status, 0);
+  assert.match(ver.stdout.toString(), /^bchef \d+\.\d+\.\d+ \(102 ops, pure Blood\)/);
+
+  const helpChk = bchef(["help", "checksum"]);
+  assert.equal(helpChk.status, 0);
+  assert.ok(helpChk.stdout.toString().includes("Checksum (checksum)"));
+  assert.ok(helpChk.stdout.toString().includes("crc32|crc32c|adler32|fnv1a64|xxh64"));
+
+  const helpAlias = bchef(["help", "b64"]);
+  assert.equal(helpAlias.status, 0);
+  assert.ok(helpAlias.stdout.toString().includes("To Base64 (to_base64)"));
+
+  const helpBad = bchef(["help", "definitely_not_an_op"]);
+  assert.notEqual(helpBad.status, 0);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
