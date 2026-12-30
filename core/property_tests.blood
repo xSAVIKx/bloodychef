@@ -127,6 +127,70 @@ test "round trip property xor rot13 aead" (seed: u64, mut random: std.Tape) {
     assert run_op("chacha20_poly1305_decrypt", ch_args, ch_ct)? == data
 }
 
+test "round trip property brotli charcode endianness bit_shift text" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 256)
+
+    // Brotli round trip
+    let br = run_op("brotli_compress", [], data)?
+    assert run_op("brotli_decompress", [], br)? == data
+
+    // Charcode bases 16, 10, 8 (and comma delimiter for base 16)
+    let bases: Vec<str> = ["16", "10", "8"]
+    let bi: u64 = 0
+    while bi < bases.len() {
+        let base = bases[bi].clone()
+        let cc = run_op("to_charcode", [ArgKV { key: "base", value: base.clone() }], data)?
+        assert run_op("from_charcode", [ArgKV { key: "base", value: base }], cc)? == data
+        bi += 1
+    }
+    let cc_comma = run_op("to_charcode", [ArgKV { key: "base", value: "16" }, ArgKV { key: "delimiter", value: "comma" }], data)?
+    assert run_op("from_charcode", [ArgKV { key: "base", value: "16" }], cc_comma)? == data
+
+    // Swap endianness involution on aligned slices
+    let ws: Vec<u64> = [2, 4, 8]
+    let wi: u64 = 0
+    while wi < ws.len() {
+        let w = ws[wi]
+        let aligned = data[0..((data.len() / w) * w)]
+        let w_arg: Vec<ArgKV> = [ArgKV { key: "word_size", value: std.text.show(w) }]
+        let swapped = run_op("swap_endianness", w_arg, aligned)?
+        assert run_op("swap_endianness", w_arg, swapped)? == aligned
+        wi += 1
+    }
+
+    // Bit rotate inverse for amounts 1, 3, 7
+    let amts: Vec<str> = ["1", "3", "7"]
+    let ai: u64 = 0
+    while ai < amts.len() {
+        let a = amts[ai].clone()
+        let rol = run_op("bit_shift", [ArgKV { key: "mode", value: "rol" }, ArgKV { key: "amount", value: a.clone() }], data)?
+        assert run_op("bit_shift", [ArgKV { key: "mode", value: "ror" }, ArgKV { key: "amount", value: a }], rol)? == data
+        ai += 1
+    }
+
+    // Byte reverse & case swap involutions
+    let rev = run_op("reverse", [ArgKV { key: "mode", value: "bytes" }], data)?
+    assert run_op("reverse", [ArgKV { key: "mode", value: "bytes" }], rev)? == data
+
+    let sw = run_op("change_case", [ArgKV { key: "mode", value: "swap" }], data)?
+    assert run_op("change_case", [ArgKV { key: "mode", value: "swap" }], sw)? == data
+
+    // HTML entity & Unicode escape round trips on printable ASCII (including <>&"'\)
+    let plen = random.pick(200)
+    let pbuf = std.bytes.Bytes.with_capacity(plen)
+    let pi: u64 = 0
+    while pi < plen {
+        pbuf.push_byte((32 + random.pick(95)).to_u8())
+        pi += 1
+    }
+    let ascii = std.bytes.Bytes.into_vec(move pbuf)
+    let henc = run_op("html_encode", [], ascii)?
+    assert run_op("html_decode", [], henc)? == ascii
+    let uesc = run_op("escape_unicode", [], ascii)?
+    assert run_op("unescape_unicode", [], uesc)? == ascii
+}
+
 test "fuzz decoders and envelope never trap" (seed: u64, mut random: std.Tape) {
     let _ = seed
     let data = random_bytes(mut random, 256)
@@ -139,13 +203,28 @@ test "fuzz decoders and envelope never trap" (seed: u64, mut random: std.Tape) {
     let _: Vec<u8> = run_op("from_binary", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("from_charcode", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("url_decode", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("html_decode", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("unescape_unicode", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("punycode_decode", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("gunzip", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("inflate", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("zstd_decompress", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("brotli_decompress", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("lz4_decompress", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("snappy_decompress", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("xz_decompress", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("json_pretty", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("json_minify", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("csv_to_json", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("toml_to_json", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("yaml_to_json", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("cbor_to_json", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("msgpack_to_json", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("zip_list", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("tar_list", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("image_info", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("pdf_text", [], data) catch { OpError { .. } => [] }
+    let _: Vec<u8> = run_op("binfmt_info", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("jwt_decode", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("url_parse", [], data) catch { OpError { .. } => [] }
     let _: Vec<u8> = run_op("from_unix_timestamp", [], data) catch { OpError { .. } => [] }
