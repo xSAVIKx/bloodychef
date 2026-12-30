@@ -1466,6 +1466,141 @@ fn try_stream_to_binary(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: O
     .Some(0)
 }
 
+fn try_stream_hex_dump(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "hex_dump" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let width = bloodychef.core.arg_u64(op_args, "width", 16, 8, 32) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: ${e.message}")
+            return .Some(1)
+        }
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let hex_lut: [u8; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+    let chunk_cap = (65536 / width) * width
+    let buf = std.bytes.Bytes.with_capacity(chunk_cap)
+    let rows_cap = chunk_cap / width
+    let out_buf = std.bytes.Bytes.with_capacity(rows_cap * (width * 4 + 16))
+    let line_buf: [u8; 160] = [0u8; 160]
+    let global_off: u64 = 0
+    let wrote_any = false
+    let eof = false
+    while !eof {
+        let want = chunk_cap - buf.len()
+        let got = read_chunk_opt(in_fd, mut buf, want) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { eof = true }
+        let avail = buf.len()
+        if avail == 0 { break }
+        let proc_len = if eof { avail } else { (avail / width) * width }
+        if proc_len > 0 {
+            let src = buf.view_of()[0..proc_len]
+            out_buf.clear()
+            let off: u64 = 0
+            while off < proc_len {
+                let lp: u64 = 0
+                if wrote_any || off > 0 {
+                    line_buf[0] = '\n'
+                    lp = 1
+                }
+                let abs_off = global_off + off
+                line_buf[lp] = hex_lut[(abs_off >> 28) & 0x0f]
+                line_buf[lp + 1] = hex_lut[(abs_off >> 24) & 0x0f]
+                line_buf[lp + 2] = hex_lut[(abs_off >> 20) & 0x0f]
+                line_buf[lp + 3] = hex_lut[(abs_off >> 16) & 0x0f]
+                line_buf[lp + 4] = hex_lut[(abs_off >> 12) & 0x0f]
+                line_buf[lp + 5] = hex_lut[(abs_off >> 8) & 0x0f]
+                line_buf[lp + 6] = hex_lut[(abs_off >> 4) & 0x0f]
+                line_buf[lp + 7] = hex_lut[abs_off & 0x0f]
+                line_buf[lp + 8] = ' '
+                line_buf[lp + 9] = ' '
+                lp += 10
+                let rem_in = proc_len - off
+                let row_len = if rem_in < width { rem_in } else { width }
+                let i: u64 = 0
+                while i < row_len {
+                    let b = src[off + i]
+                    line_buf[lp] = hex_lut[(b >> 4).to_u64()]
+                    line_buf[lp + 1] = hex_lut[(b & 0x0f).to_u64()]
+                    line_buf[lp + 2] = ' '
+                    lp += 3
+                    if width == 16 && i == 7 {
+                        line_buf[lp] = ' '
+                        lp += 1
+                    }
+                    i += 1
+                }
+                while i < width {
+                    line_buf[lp] = ' '
+                    line_buf[lp + 1] = ' '
+                    line_buf[lp + 2] = ' '
+                    lp += 3
+                    if width == 16 && i == 7 {
+                        line_buf[lp] = ' '
+                        lp += 1
+                    }
+                    i += 1
+                }
+                line_buf[lp] = ' '
+                line_buf[lp + 1] = '|'
+                lp += 2
+                let j: u64 = 0
+                while j < row_len {
+                    let b = src[off + j]
+                    line_buf[lp] = if b >= 0x20 && b <= 0x7e { b } else { '.' }
+                    lp += 1
+                    j += 1
+                }
+                line_buf[lp] = '|'
+                lp += 1
+                out_buf.push_bytes(line_buf[0..lp])
+                off += width
+            }
+            write_chunk_opt(out_fd, out_buf.view_of()) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            global_off += proc_len
+            wrote_any = true
+            if proc_len < avail {
+                let rem = avail - proc_len
+                let s = buf.slice_mut(0, avail)
+                std.slice.copy_within(mut s, 0, proc_len, rem)
+                buf.truncate(rem)
+            } else {
+                buf.clear()
+            }
+        }
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1743,6 +1878,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_to_binary(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_hex_dump(op_id, op_args, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
