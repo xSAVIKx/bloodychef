@@ -1,4 +1,4 @@
-const CACHE_NAME = "bloodychef-v9";
+const CACHE_NAME = "bloodychef-v10";
 const PRECACHE = [
   "",
   "index.html",

@@ -347,6 +347,29 @@ export function App() {
     setSteps((prev) => prev.map((s) => (s.uid === uid ? { ...s, breakpoint: !s.breakpoint } : s)));
   }, []);
 
+  const handleDuplicateStep = useCallback(
+    (index: number) => {
+      const target = steps[index];
+      if (!target) return;
+      const clone: RecipeStep = {
+        uid: nextStepUid(),
+        op: target.op,
+        enabled: target.enabled,
+        breakpoint: false,
+        args: target.args.map((a) => ({ key: a.key, value: a.value })),
+      };
+      setSteps((prev) => {
+        const copy = prev.slice();
+        copy.splice(index + 1, 0, clone);
+        return copy;
+      });
+      setInspectStep(-1);
+      const name = catalog.find((o) => o.id === target.op)?.name ?? target.op;
+      showToast(`Duplicated ${name}`);
+    },
+    [catalog, showToast, steps],
+  );
+
   const handleRemoveStep = useCallback((uid: string) => {
     setSteps((prev) => prev.filter((s) => s.uid !== uid));
     setInspectStep(-1);
@@ -574,6 +597,7 @@ export function App() {
             onToggleStep={handleToggleStep}
             onToggleBreakpoint={handleToggleBreakpoint}
             onInspectStep={setInspectStep}
+            onDuplicateStep={handleDuplicateStep}
             onRemoveStep={handleRemoveStep}
             onMoveStep={handleMoveStep}
             onUpdateArg={handleUpdateArg}

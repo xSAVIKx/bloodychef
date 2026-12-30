@@ -15,6 +15,7 @@ interface RecipePaneProps {
   onToggleStep: (uid: string) => void;
   onToggleBreakpoint: (uid: string) => void;
   onInspectStep: (index: number) => void;
+  onDuplicateStep: (index: number) => void;
   onRemoveStep: (uid: string) => void;
   onMoveStep: (index: number, delta: -1 | 1) => void;
   onUpdateArg: (uid: string, key: string, value: string) => void;
@@ -135,6 +136,18 @@ export function RecipePane(props: RecipePaneProps) {
                       <button
                         type="button"
                         class="btn btn-icon btn-sm"
+                        onClick={() => props.onDuplicateStep(index)}
+                        aria-label={`Duplicate ${meta?.name ?? step.op}`}
+                        title="Duplicate step"
+                      >
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="5" y="5" width="9" height="9" rx="1.5" />
+                          <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-icon btn-sm"
                         onClick={() => props.onRemoveStep(step.uid)}
                         aria-label={`Remove ${meta?.name ?? step.op}`}
                       >
@@ -222,6 +235,9 @@ export function RecipePane(props: RecipePaneProps) {
             })}
           </ol>
         )}
+        <p class="shortcut-hint">
+          <span class="sr-only">Keyboard shortcuts: </span><kbd>Ctrl/Cmd</kbd>+<kbd>K</kbd> Add op <span aria-hidden="true">·</span> <kbd>Ctrl/Cmd</kbd>+<kbd>Enter</kbd> Bake
+        </p>
       </div>
     </section>
   );
