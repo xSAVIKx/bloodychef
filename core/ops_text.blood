@@ -296,30 +296,25 @@ pub fn run_bit_shift(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
 
 pub fn run_count_stats(input: [u8]) -> Vec<u8> {
     let n = input.len()
-    let lines: u64 = if n == 0 { 0 } else { 1 }
+    let ws_lut: [u8; 256] = [0u8; 256]
+    ws_lut[32] = 1
+    ws_lut[9] = 1
+    ws_lut[10] = 1
+    ws_lut[13] = 1
     let words: u64 = 0
-    let in_word = false
-    let printable: u64 = 0
+    let prev_ws: u64 = 1
     let freq: [u64; 256] = [0; 256]
     let i: u64 = 0
     while i < n {
-        let b = input[i]
-        freq[b.to_u64()] += 1
-        if b == '\n' {
-            lines += 1
-        }
-        let ws = is_ascii_ws(b)
-        if !ws && !in_word {
-            words += 1
-            in_word = true
-        } else if ws {
-            in_word = false
-        }
-        if (b >= 0x20 && b <= 0x7e) || b == '\n' || b == '\r' || b == '\t' {
-            printable += 1
-        }
+        let bi = input[i].to_u64()
+        freq[bi] += 1
+        let ws = ws_lut[bi].to_u64()
+        words += prev_ws & (1 - ws)
+        prev_ws = ws
         i += 1
     }
+    let lines: u64 = if n == 0 { 0 } else { 1 + freq[10] }
+    let printable: u64 = freq[10] + freq[13] + freq[9]
     let entropy: f64 = 0.0
     if n > 0 {
         let total = n.to_f64()
@@ -327,6 +322,9 @@ pub fn run_count_stats(input: [u8]) -> Vec<u8> {
         while k < 256 {
             let c = freq[k]
             if c > 0 {
+                if k >= 0x20 && k <= 0x7e {
+                    printable += c
+                }
                 let p = c.to_f64() / total
                 entropy -= p * std.f64.log2(p)
             }
