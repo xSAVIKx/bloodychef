@@ -1388,6 +1388,84 @@ fn try_stream_from_binary(op_id: str, in_path: Option<str>, out_path: Option<str
     .Some(0)
 }
 
+fn try_stream_to_binary(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "to_binary" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let sep = bloodychef.core.arg_str(op_args, "delimiter", "space") != "none"
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let lut: [u8; 2048] = ['0'; 2048]
+    let v: u64 = 0
+    while v < 256 {
+        let base = v * 8
+        let b = v.to_u8()
+        if ((b >> 7) & 1) == 1 { lut[base] = '1' }
+        if ((b >> 6) & 1) == 1 { lut[base + 1] = '1' }
+        if ((b >> 5) & 1) == 1 { lut[base + 2] = '1' }
+        if ((b >> 4) & 1) == 1 { lut[base + 3] = '1' }
+        if ((b >> 3) & 1) == 1 { lut[base + 4] = '1' }
+        if ((b >> 2) & 1) == 1 { lut[base + 5] = '1' }
+        if ((b >> 1) & 1) == 1 { lut[base + 6] = '1' }
+        if (b & 1) == 1 { lut[base + 7] = '1' }
+        v += 1
+    }
+    let chunk_cap: u64 = 65536
+    let buf = std.bytes.Bytes.with_capacity(chunk_cap)
+    let out_buf: Vec<u8> = Vec.with_capacity(chunk_cap * 9)
+    let wrote_any = false
+    while true {
+        buf.clear()
+        let got = read_chunk_opt(in_fd, mut buf, chunk_cap) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { break }
+        let src = buf.view_of()
+        let cap = if sep { got * 9 - (if wrote_any { 0 } else { 1 }) } else { got * 8 }
+        out_buf.clear()
+        let _ = out_buf.write_spare_u8(cap) { w =>
+            let i: u64 = 0
+            while i < got {
+                if sep && (wrote_any || i > 0) {
+                    w.push(' ')
+                }
+                let base = src[i].to_u64() * 8
+                w.push_bytes(lut[base..(base + 8)])
+                i += 1
+            }
+        }
+        write_chunk_opt(out_fd, out_buf) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        wrote_any = true
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1662,6 +1740,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_from_binary(op_id, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_to_binary(op_id, op_args, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
