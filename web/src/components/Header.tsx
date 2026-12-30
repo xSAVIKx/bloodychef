@@ -1,5 +1,6 @@
 import { formatBytes, formatDurationUs } from "../lib/format";
 import { GITHUB_URL, pageUrl } from "../lib/paths";
+import { BrandMark } from "./BrandMark";
 
 interface HeaderProps {
   wasmSize: number | null;
@@ -26,7 +27,7 @@ export function Header(props: HeaderProps) {
       <header class="topbar">
       <div class="brand">
         <a href={pageUrl("")} class="brand-link" title="Back to BloodyChef overview">
-          <span class="brand-mark" aria-hidden="true">BC</span>
+          <BrandMark className="brand-mark" />
         </a>
         <div class="brand-text">
           <div class="brand-title-row">

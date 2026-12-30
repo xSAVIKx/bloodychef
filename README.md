@@ -1,4 +1,4 @@
-# BloodyChef (`bchef`)
+# <img src="web/public/icon.svg" alt="" width="36" height="36" align="absmiddle" /> BloodyChef (`bchef`)
 
 > Fast, mobile-first CyberChef-inspired data transformation workbench powered by a single pure **Blood** engine targeting **WebAssembly** and **native binaries (Linux x86_64, macOS arm64, Windows x86_64)** — **102 operations** across 9 categories, zero host WASM imports, offline PWA, standalone single-op binaries, and CyberChef recipe/URL import & export.
 >

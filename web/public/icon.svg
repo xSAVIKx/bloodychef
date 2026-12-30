@@ -1,4 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#b91c1c"/>
-  <text x="64" y="82" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="56" fill="#ffffff">BC</text>
+  <defs>
+    <linearGradient id="bc-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="52%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bc-bg)"/>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="26.5" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M 36 77 L 36 66.83 A 16 16 0 0 1 45.56 36.40 A 19 19 0 0 1 82.44 36.40 A 16 16 0 0 1 92 66.83 L 92 77 Z M 64 38 C 64 38 54 50.5 54 58 A 10 10 0 0 0 74 58 C 74 50.5 64 38 64 38 Z"/>
+  <rect x="36" y="84" width="56" height="17" rx="5" fill="#ffffff"/>
 </svg>

@@ -172,6 +172,7 @@ code {
   inline-size: 2rem;
   block-size: 2rem;
   border-radius: 8px;
+  overflow: hidden;
   background: linear-gradient(145deg, var(--bar-blood-end) 0%, var(--accent-btn) 55%, #991b1b 100%);
   color: var(--accent-contrast);
   font-weight: 800;
@@ -179,6 +180,12 @@ code {
   letter-spacing: -0.03em;
   flex-shrink: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 8px -2px var(--accent-glow-strong);
+}
+
+.brand-mark svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
 }
 
 .brand-text {

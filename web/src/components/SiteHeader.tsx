@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { GITHUB_URL, pageUrl } from "../lib/paths";
 import { applyThemeMeta, readStoredTheme } from "../lib/storage";
 import type { ThemePref } from "../types";
+import { BrandMark } from "./BrandMark";
 
 export type SiteRoute = "home" | "app" | "benchmarks" | "docs";
 
@@ -99,7 +100,7 @@ export function SiteHeader({ active }: SiteHeaderProps) {
       <header ref={headerRef} class={`site-header${wide ? " is-wide" : ""}`}>
       <div ref={innerRef} class="header-inner">
         <a class="site-brand" href={pageUrl("")}>
-          <span class="site-brand-mark" aria-hidden="true">BC</span>
+          <BrandMark className="site-brand-mark" />
           <span>BloodyChef</span>
         </a>
 
