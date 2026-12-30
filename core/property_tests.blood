@@ -238,3 +238,73 @@ test "fuzz decoders and envelope never trap" (seed: u64, mut random: std.Tape) {
     assert 4 + mlen <= env.len()
     let _ = std.json.decode_bytes<BakeMeta>(env[4..(4 + mlen)])?
 }
+
+fn inject_ascii_ws(src: [u8], mut random: std.Tape) -> Vec<u8> {
+    let ws: [u8; 4] = [32, 9, 10, 13]
+    let out = std.bytes.Bytes.with_capacity(src.len() + 32)
+    let i: u64 = 0
+    while i < src.len() {
+        if random.pick(5) == 0 {
+            out.push_byte(ws[random.pick(4)])
+        }
+        out.push_byte(src[i])
+        i += 1
+    }
+    if random.pick(2) == 0 {
+        out.push_byte(ws[random.pick(4)])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "round trip property whitespace-injected encodings json idempotence" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let data = random_bytes(mut random, 160)
+
+    // Base64 & Base32 lenient decode ignore arbitrary ASCII whitespace
+    let b64 = run_op("to_base64", [], data)?
+    let b64_ws = inject_ascii_ws(b64, mut random)
+    assert run_op("from_base64", [ArgKV { key: "lenient", value: "true" }], b64_ws)? == data
+
+    let b32 = run_op("to_base32", [], data)?
+    let b32_ws = inject_ascii_ws(b32, mut random)
+    assert run_op("from_base32", [], b32_ws)? == data
+
+    // Binary decode ignores whitespace, '_', '-', ':'
+    let bin = run_op("to_binary", [], data)?
+    let bin_ws = inject_ascii_ws(bin, mut random)
+    assert run_op("from_binary", [], bin_ws)? == data
+
+    // JSON pretty -> minify -> pretty(4) -> minify is strictly idempotent
+    let n_val = random.pick(100000)
+    let b_str = if random.pick(2) == 0 { "true" } else { "false" }
+    let tag_len = random.pick(12)
+    let tbuf = std.bytes.Bytes.with_capacity(tag_len)
+    let ti: u64 = 0
+    while ti < tag_len {
+        tbuf.push_byte((97 + random.pick(26)).to_u8())
+        ti += 1
+    }
+    let tag = std.text.from_utf8(std.bytes.Bytes.into_vec(move tbuf))?
+    let json_src = std.bytes.of_str("{\"n\": $n_val, \"ok\": $b_str, \"tag\": \"$tag\", \"empty\": null, \"arr\": [1, 2, 3]}")
+    let min1 = run_op("json_minify", [], json_src)?
+    let pretty2 = run_op("json_pretty", [ArgKV { key: "indent", value: "2" }], min1)?
+    let min2 = run_op("json_minify", [], pretty2)?
+    assert min2 == min1
+    let pretty4 = run_op("json_pretty", [ArgKV { key: "indent", value: "4" }], min2)?
+    let min3 = run_op("json_minify", [], pretty4)?
+    assert min3 == min1
+}
+
+test "fuzz parse_pipeline never traps" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let alpha: [u8; 16] = [124, 32, 61, 97, 98, 99, 95, 48, 49, 44, 58, 10, 9, 45, 34, 92]
+    let n = random.pick(96)
+    let buf = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        buf.push_byte(alpha[random.pick(16)])
+        i += 1
+    }
+    let s = std.text.from_utf8(std.bytes.Bytes.into_vec(move buf))?
+    let _ = parse_pipeline(s) catch { OpError { .. } => Recipe { steps: [] } }
+}
