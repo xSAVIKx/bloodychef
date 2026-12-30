@@ -1051,6 +1051,132 @@ fn try_stream_count_stats(op_id: str, in_path: Option<str>, out_path: Option<str
     .Some(0)
 }
 
+fn try_stream_from_base64(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "from_base64" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let alpha_raw = bloodychef.core.arg_str(op_args, "alphabet", "standard")
+    let alpha_name = std.text.ascii_lower_str(alpha_raw.trim())
+    let alpha = match alpha_name {
+        "standard" | "std" => std.enc.Base64.Standard,
+        "standard_nopad" | "std_nopad" | "nopad" => std.enc.Base64.StandardNoPad,
+        "url" | "urlsafe" => std.enc.Base64.Url,
+        "url_nopad" | "urlsafe_nopad" => std.enc.Base64.UrlNoPad,
+        _ => {
+            std.sys.Stdio.eprintln("bchef: unknown base64 alphabet '$alpha_raw' (expected standard, standard_nopad, url, url_nopad)")
+            return .Some(1)
+        }
+    }
+    let lenient = bloodychef.core.arg_bool(op_args, "lenient", true)
+    let mode = if lenient { std.enc.Base64Mode.Lenient } else { std.enc.Base64Mode.Strict }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let chunk_cap: u64 = 196608
+    let read_buf = std.bytes.Bytes.with_capacity(chunk_cap)
+    let clean_buf = std.bytes.Bytes.with_capacity(chunk_cap + 4)
+    let saw_pad = false
+    let eof = false
+    while !eof {
+        read_buf.clear()
+        let got = read_chunk_opt(in_fd, mut read_buf, chunk_cap) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 {
+            eof = true
+        } else {
+            let view = read_buf.view_of()
+            if lenient {
+                let has_ws = false
+                let j: u64 = 0
+                while j < got {
+                    if bloodychef.core.is_ascii_ws(view[j]) {
+                        has_ws = true
+                        break
+                    }
+                    j += 1
+                }
+                if has_ws {
+                    let k: u64 = 0
+                    while k < got {
+                        let ch = view[k]
+                        if !bloodychef.core.is_ascii_ws(ch) {
+                            clean_buf.push_byte(ch)
+                        }
+                        k += 1
+                    }
+                } else {
+                    clean_buf.push_bytes(view)
+                }
+            } else {
+                clean_buf.push_bytes(view)
+            }
+        }
+        let avail = clean_buf.len()
+        if avail == 0 {
+            if eof { break }
+            continue
+        }
+        let proc_len = if eof { avail } else { (avail / 4) * 4 }
+        if proc_len > 0 {
+            if saw_pad {
+                std.sys.Stdio.eprintln("bchef: invalid Base64 input")
+                return .Some(1)
+            }
+            let src = clean_buf.view_of()[0..proc_len]
+            let eq = std.bytes.find_byte(src, 0, proc_len, 0x3d)
+            let chunk_has_pad = eq < proc_len
+            let dec = std.enc.base64_decode_vec_with(src, alpha, mode) catch {
+                std.Malformed { .. } => {
+                    std.sys.Stdio.eprintln("bchef: invalid Base64 input")
+                    return .Some(1)
+                }
+            }
+            write_chunk_opt(out_fd, dec) catch {
+                e => {
+                    std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                    return .Some(1)
+                }
+            }
+            if chunk_has_pad {
+                if lenient {
+                    return .Some(0)
+                }
+                saw_pad = true
+            }
+            if proc_len < avail {
+                let rem = avail - proc_len
+                let s = clean_buf.slice_mut(0, avail)
+                std.slice.copy_within(mut s, 0, proc_len, rem)
+                clean_buf.truncate(rem)
+            } else {
+                clean_buf.clear()
+            }
+        }
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1316,6 +1442,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_count_stats(op_id, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_from_base64(op_id, op_args, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
