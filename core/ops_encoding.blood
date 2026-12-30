@@ -359,36 +359,95 @@ pub fn run_from_binary(input: [u8]) -> Vec<u8> fails { OpError } {
     std.bytes.Bytes.into_vec(move out)
 }
 
-fn push_u8_radix(mut out: std.bytes.Bytes, v: u8, base: u64) {
-    if base == 16 {
-        out.push_byte(std.enc.hex_digit_lower((v >> 4).to_u64()))
-        out.push_byte(std.enc.hex_digit_lower((v & 0x0f).to_u64()))
-    } else if base == 8 {
-        let zero: u8 = '0'
-        out.push_byte((zero.to_u64() + (v.to_u64() / 64)).to_u8())
-        out.push_byte((zero.to_u64() + ((v.to_u64() / 8) % 8)).to_u8())
-        out.push_byte((zero.to_u64() + (v.to_u64() % 8)).to_u8())
-    } else {
-        out.push_u64(v.to_u64())
-    }
-}
-
 pub fn run_to_charcode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
     let base = arg_u64(args, "base", 16, 8, 16)?
     if base != 8 && base != 10 && base != 16 {
         fail OpError { message: "charcode base must be 8, 10, or 16 (got $base)" }
     }
-    let delim = if arg_str(args, "delimiter", "space") == "comma" { "," } else { " " }
-    let out = std.bytes.Bytes.with_capacity(input.len() * 4)
-    let i: u64 = 0
-    while i < input.len() {
-        if i > 0 {
-            out.push_str(delim)
-        }
-        push_u8_radix(mut out, input[i], base)
-        i += 1
+    let n = input.len()
+    if n == 0 {
+        return []
     }
-    std.bytes.Bytes.into_vec(move out)
+    let delim_b: u8 = if arg_str(args, "delimiter", "space") == "comma" { ',' } else { ' ' }
+    if base == 16 {
+        let hex_lut: [u8; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+        let cap = n * 3 - 1
+        let out: Vec<u8> = Vec.with_capacity(cap)
+        let _ = out.write_spare_u8(cap) { w =>
+            let v0 = input[0]
+            w.push(hex_lut[(v0 >> 4).to_u64()])
+            w.push(hex_lut[(v0 & 0x0f).to_u64()])
+            let i: u64 = 1
+            while i < n {
+                let v = input[i]
+                w.push(delim_b)
+                w.push(hex_lut[(v >> 4).to_u64()])
+                w.push(hex_lut[(v & 0x0f).to_u64()])
+                i += 1
+            }
+        }
+        return out
+    }
+    if base == 8 {
+        let cap = n * 4 - 1
+        let out: Vec<u8> = Vec.with_capacity(cap)
+        let _ = out.write_spare_u8(cap) { w =>
+            let v0 = input[0]
+            w.push('0' + (v0 >> 6))
+            w.push('0' + ((v0 >> 3) & 7))
+            w.push('0' + (v0 & 7))
+            let i: u64 = 1
+            while i < n {
+                let v = input[i]
+                w.push(delim_b)
+                w.push('0' + (v >> 6))
+                w.push('0' + ((v >> 3) & 7))
+                w.push('0' + (v & 7))
+                i += 1
+            }
+        }
+        return out
+    }
+    let cap = n * 4 - 1
+    let out: Vec<u8> = Vec.with_capacity(cap)
+    let _ = out.write_spare_u8(cap) { w =>
+        let v0 = input[0]
+        if v0 >= 100 {
+            let h = v0 / 100
+            let r = v0 - h * 100
+            let t = r / 10
+            w.push('0' + h)
+            w.push('0' + t)
+            w.push('0' + (r - t * 10))
+        } else if v0 >= 10 {
+            let t = v0 / 10
+            w.push('0' + t)
+            w.push('0' + (v0 - t * 10))
+        } else {
+            w.push('0' + v0)
+        }
+        let i: u64 = 1
+        while i < n {
+            let v = input[i]
+            w.push(delim_b)
+            if v >= 100 {
+                let h = v / 100
+                let r = v - h * 100
+                let t = r / 10
+                w.push('0' + h)
+                w.push('0' + t)
+                w.push('0' + (r - t * 10))
+            } else if v >= 10 {
+                let t = v / 10
+                w.push('0' + t)
+                w.push('0' + (v - t * 10))
+            } else {
+                w.push('0' + v)
+            }
+            i += 1
+        }
+    }
+    out
 }
 
 fn parse_digit_radix(ch: u8, base: u64) -> Option<u64> {
