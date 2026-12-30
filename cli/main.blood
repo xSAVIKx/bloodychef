@@ -880,6 +880,102 @@ fn try_stream_byte_lut(op_id: str, op_args: [bloodychef.core.ArgKV], in_path: Op
     .Some(0)
 }
 
+fn try_stream_from_hex(op_id: str, in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "from_hex" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let chunk_cap: u64 = 262144
+    let buf = std.bytes.Bytes.with_capacity(chunk_cap)
+    let out_buf = std.bytes.Bytes.with_capacity(131072)
+    let have_hi = false
+    let hi: u8 = 0
+    let nibbles: u64 = 0
+    let global_off: u64 = 0
+    let eof = false
+    while !eof {
+        let want = chunk_cap - buf.len()
+        let got = read_chunk_opt(in_fd, mut buf, want) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { eof = true }
+        let avail = buf.len()
+        if avail == 0 { break }
+        let view = buf.view_of()
+        let proc_len = if !eof && view[avail - 1] == '0' { avail - 1 } else { avail }
+        out_buf.clear()
+        let i: u64 = 0
+        while i < proc_len {
+            let ch = view[i]
+            if ch == '0' && i + 1 < proc_len && (view[i + 1] == 'x' || view[i + 1] == 'X') {
+                i += 2
+                continue
+            }
+            let v = std.enc.HEX_VALUES[ch.to_u64()]
+            if v < 16 {
+                if have_hi {
+                    out_buf.push_byte((hi << 4) | v)
+                    have_hi = false
+                } else {
+                    hi = v
+                    have_hi = true
+                }
+                nibbles += 1
+                i += 1
+                continue
+            }
+            if bloodychef.core.is_ascii_ws(ch) || ch == ':' || ch == '-' || ch == ',' {
+                i += 1
+                continue
+            }
+            std.sys.Stdio.eprintln("bchef: invalid hex byte at offset ${global_off + i}")
+            return .Some(1)
+        }
+        write_chunk_opt(out_fd, out_buf.view_of()) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        global_off += proc_len
+        if proc_len < avail {
+            let rem = avail - proc_len
+            let s = buf.slice_mut(0, avail)
+            std.slice.copy_within(mut s, 0, proc_len, rem)
+            buf.truncate(rem)
+        } else {
+            buf.clear()
+        }
+    }
+    if have_hi {
+        std.sys.Stdio.eprintln("bchef: hex input has odd length ($nibbles nibbles)")
+        return .Some(1)
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1139,6 +1235,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_byte_lut(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_from_hex(op_id, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
