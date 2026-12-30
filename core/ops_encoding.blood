@@ -444,9 +444,9 @@ pub fn run_from_charcode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError 
 pub fn run_url_encode(input: [u8], args: [ArgKV]) -> Vec<u8> {
     let mode = std.text.ascii_lower_str(arg_str(args, "mode", "component").trim())
     let pset = if mode == "form" { std.enc.PercentSet.Form } else { std.enc.PercentSet.Component }
-    let s = ""
+    let s = std.text.with_capacity(input.len())
     std.enc.push_percent_bytes(mut s, input, pset)
-    std.bytes.of_str(s)
+    std.bytes.Bytes.into_vec(std.text.into_bytes(move s))
 }
 
 pub fn run_url_decode(input: [u8], args: [ArgKV]) -> Vec<u8> fails { OpError } {
