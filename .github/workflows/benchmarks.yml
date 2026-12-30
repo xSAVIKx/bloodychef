@@ -3,6 +3,9 @@ name: Benchmarks
 on:
   workflow_dispatch:
 
+env:
+  BLOOD_VERSION: "0.0.26"
+
 jobs:
   bench-linux:
     runs-on: ubuntu-latest
@@ -16,7 +19,7 @@ jobs:
 
       - name: Install Blood toolchain
         run: |
-          curl -fsSL https://blood-lang.org/install.sh | sh
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Install hyperfine and Rust comparison CLIs
@@ -58,7 +61,7 @@ jobs:
 
       - name: Install Blood toolchain
         run: |
-          curl -fsSL https://blood-lang.org/install.sh | sh
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Install hyperfine and Rust comparison CLIs
@@ -94,7 +97,7 @@ jobs:
       - name: Install Blood toolchain
         run: |
           Invoke-WebRequest -Uri https://blood-lang.org/install.ps1 -OutFile "$env:TEMP\blood-install.ps1"
-          & "$env:TEMP\blood-install.ps1" -NoPathUpdate
+          & "$env:TEMP\blood-install.ps1" -Version $env:BLOOD_VERSION -NoPathUpdate
           $bloodBin = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
           $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
