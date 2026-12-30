@@ -88,8 +88,22 @@ async function loadWasm() {
 describe("demo examples catalog", () => {
   test("covers all 102 operations", () => {
     expect(OPS_CATALOG.length).toBe(102);
+    const catalogIds = new Set(OPS_CATALOG.map((o) => o.id));
     const missing = OPS_CATALOG.map((o) => o.id).filter((id) => !(id in OP_EXAMPLES));
+    const orphans = Object.keys(OP_EXAMPLES).filter((id) => !catalogIds.has(id));
     expect(missing).toEqual([]);
+    expect(orphans).toEqual([]);
+
+    const slugs = new Set(SHOWCASE_RECIPES.map((r) => r.slug));
+    expect(slugs.size).toBe(SHOWCASE_RECIPES.length);
+    for (const r of SHOWCASE_RECIPES) {
+      expect(r.slug.length).toBeGreaterThan(0);
+      expect(r.title.length).toBeGreaterThan(0);
+      expect(r.steps.length).toBeGreaterThan(0);
+      for (const s of r.steps) {
+        expect(catalogIds.has(s.op), `showcase ${r.slug} references unknown op ${s.op}`).toBe(true);
+      }
+    }
   });
 
   test("resolves showcase and op demo keys and step lookup", () => {

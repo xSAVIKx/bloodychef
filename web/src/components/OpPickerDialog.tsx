@@ -120,11 +120,31 @@ export function OpPickerDialog(props: OpPickerDialogProps) {
             key={cat}
             type="button"
             class={`chip ${category === cat ? "chip-active" : ""}`}
+            aria-pressed={category === cat}
             onClick={() => setCategory(cat)}
           >
             {cat}
           </button>
         ))}
+      </div>
+
+      <div class="dialog-search-meta" style="display:flex;align-items:center;justify-content:space-between;padding:0.25rem 0.9rem;font-size:0.75rem;color:var(--muted);">
+        <span role="status" aria-live="polite">
+          Showing {filtered.length} of {props.catalog.length} ops
+        </span>
+        {(query.trim() !== "" || category !== "All") && (
+          <button
+            type="button"
+            class="btn btn-sm"
+            onClick={() => {
+              setQuery("");
+              setCategory("All");
+              searchRef.current?.focus();
+            }}
+          >
+            Reset filter
+          </button>
+        )}
       </div>
 
       <ul class="picker-list">
