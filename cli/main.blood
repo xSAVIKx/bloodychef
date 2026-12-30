@@ -1292,6 +1292,102 @@ fn try_stream_from_base32(op_id: str, op_args: [bloodychef.core.ArgKV], in_path:
     .Some(0)
 }
 
+fn try_stream_from_binary(op_id: str, in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "from_binary" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let out_fd: Option<std.os.Fd> = match out_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.ReadWriteCreateTrunc) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move out_fd)
+    let buf = std.bytes.Bytes.with_capacity(262144)
+    let out_buf = std.bytes.Bytes.with_capacity(32768)
+    let acc: u8 = 0
+    let bit_count: u64 = 0
+    let total_bits: u64 = 0
+    let global_off: u64 = 0
+    while true {
+        buf.clear()
+        let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { break }
+        let view = buf.view_of()
+        out_buf.clear()
+        let i: u64 = 0
+        while i < got {
+            if bit_count == 0 && i + 8 <= got {
+                let b0 = view[i]
+                let b1 = view[i + 1]
+                let b2 = view[i + 2]
+                let b3 = view[i + 3]
+                let b4 = view[i + 4]
+                let b5 = view[i + 5]
+                let b6 = view[i + 6]
+                let b7 = view[i + 7]
+                let err = (b0 ^ 0x30) | (b1 ^ 0x30) | (b2 ^ 0x30) | (b3 ^ 0x30) | (b4 ^ 0x30) | (b5 ^ 0x30) | (b6 ^ 0x30) | (b7 ^ 0x30)
+                if (err & 0xfe) == 0 {
+                    let byte_val = ((b0 & 1) << 7) | ((b1 & 1) << 6) | ((b2 & 1) << 5) | ((b3 & 1) << 4) | ((b4 & 1) << 3) | ((b5 & 1) << 2) | ((b6 & 1) << 1) | (b7 & 1)
+                    out_buf.push_byte(byte_val)
+                    total_bits += 8
+                    i += 8
+                    continue
+                }
+            }
+            let ch = view[i]
+            if ch == '0' || ch == '1' {
+                acc = (acc << 1) | (ch - '0')
+                bit_count += 1
+                total_bits += 1
+                if bit_count == 8 {
+                    out_buf.push_byte(acc)
+                    acc = 0
+                    bit_count = 0
+                }
+                i += 1
+                continue
+            }
+            if bloodychef.core.is_ascii_ws(ch) || ch == '_' || ch == '-' || ch == ':' {
+                i += 1
+                continue
+            }
+            std.sys.Stdio.eprintln("bchef: invalid binary character at offset ${global_off + i}")
+            return .Some(1)
+        }
+        write_chunk_opt(out_fd, out_buf.view_of()) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        global_off += got
+    }
+    if bit_count != 0 {
+        std.sys.Stdio.eprintln("bchef: binary input length ($total_bits) must be a multiple of 8")
+        return .Some(1)
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1563,6 +1659,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_from_base32(op_id, op_args, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_from_binary(op_id, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
