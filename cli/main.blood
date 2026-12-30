@@ -976,6 +976,81 @@ fn try_stream_from_hex(op_id: str, in_path: Option<str>, out_path: Option<str>) 
     .Some(0)
 }
 
+fn try_stream_count_stats(op_id: str, in_path: Option<str>, out_path: Option<str>) -> Option<u8> needs { std.sys.Fs, std.sys.Stdio } {
+    if op_id != "count_stats" || !can_stream_io(in_path, out_path) {
+        return .None
+    }
+    let in_fd: Option<std.os.Fd> = match in_path {
+        .Some(p) => .Some(std.sys.Fs.open(p, std.sys.OpenHow.Read) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }),
+        .None => .None,
+    }
+    defer close_fd_opt(move in_fd)
+    let ws_lut: [u8; 256] = [0u8; 256]
+    ws_lut[32] = 1
+    ws_lut[9] = 1
+    ws_lut[10] = 1
+    ws_lut[13] = 1
+    let freq: [u64; 256] = [0; 256]
+    let n: u64 = 0
+    let words: u64 = 0
+    let prev_ws: u64 = 1
+    let buf = std.bytes.Bytes.with_capacity(262144)
+    while true {
+        buf.clear()
+        let got = read_chunk_opt(in_fd, mut buf, 262144) catch {
+            e => {
+                std.sys.Stdio.eprintln("bchef: failed to read input: ${std.text.show(e)}")
+                return .Some(1)
+            }
+        }
+        if got == 0 { break }
+        let view = buf.view_of()
+        let i: u64 = 0
+        while i < got {
+            let bi = view[i].to_u64()
+            freq[bi] += 1
+            let ws = ws_lut[bi].to_u64()
+            words += prev_ws & (1 - ws)
+            prev_ws = ws
+            i += 1
+        }
+        n += got
+    }
+    let lines: u64 = if n == 0 { 0 } else { 1 + freq[10] }
+    let printable: u64 = freq[10] + freq[13] + freq[9]
+    let entropy: f64 = 0.0
+    if n > 0 {
+        let total = n.to_f64()
+        let k: u64 = 0
+        while k < 256 {
+            let c = freq[k]
+            if c > 0 {
+                if k >= 0x20 && k <= 0x7e {
+                    printable += c
+                }
+                let p = c.to_f64() / total
+                entropy -= p * std.f64.log2(p)
+            }
+            k += 1
+        }
+    }
+    let pct_x10: u64 = if n == 0 { 0 } else { (printable * 1000) / n }
+    let ent_x1000: u64 = (entropy * 1000.0).to_u64()
+    let s = "bytes: $n\nlines: $lines\nwords: $words\nprintable: ${pct_x10 / 10}.${pct_x10 % 10}%\nentropy: ${ent_x1000 / 1000}.${ent_x1000 % 1000} bits/byte"
+    write_output(out_path, s) catch {
+        e => {
+            std.sys.Stdio.eprintln("bchef: failed to write output: ${std.text.show(e)}")
+            return .Some(1)
+        }
+    }
+    .Some(0)
+}
+
 fn run_list(cat_filter: Option<str>) -> u8 needs { std.sys.Stdio } {
     let ops = bloodychef.core.catalog()
     let out = std.bytes.Bytes.new()
@@ -1238,6 +1313,9 @@ fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return rc
     }
     if try_stream_from_hex(op_id, in_path, out_path) is .Some(rc) {
+        return rc
+    }
+    if try_stream_count_stats(op_id, in_path, out_path) is .Some(rc) {
         return rc
     }
     let input = read_input(in_path) catch {
